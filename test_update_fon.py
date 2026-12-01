@@ -65,19 +65,95 @@ class Arsiv(unittest.TestCase):
             self.assertEqual(aek["historyFrom"], "2026-10-12")
 
 
-class Izolasyon(unittest.TestCase):
-    """main(): EMK çekimi patlasa da YAT yazılır, EMK boş yazılır."""
+def _arsiv(dz, kod, daily):
+    with open(os.path.join(dz, f"{kod}.json"), "w", encoding="utf-8") as f:
+        json.dump({"kod": kod, "daily": daily}, f)
+
+
+class IsGunu(unittest.TestCase):
+    def test_hafta_sonu_sayilmaz(self):
+        self.assertEqual(u.is_gunu_farki("2026-11-27", "2026-11-30"), 1)  # Cum→Pzt
+        self.assertEqual(u.is_gunu_farki("2026-11-30", "2026-12-01"), 1)
+        self.assertEqual(u.is_gunu_farki("2026-11-26", "2026-12-01"), 3)
+        self.assertEqual(u.is_gunu_farki("2026-11-25", "2026-12-01"), 4)
+        self.assertEqual(u.is_gunu_farki("2026-12-01", "2026-12-01"), 0)
+
+    def test_onceki_is_gunu(self):
+        self.assertEqual(u.onceki_is_gunu("20261130"), "20261127")  # Pzt→Cum
+        self.assertEqual(u.onceki_is_gunu("20261201"), "20261130")
+
+
+class Tasima(unittest.TestCase):
+    """Son bilineni taşı: sabah Gist'ten düşen geç fiyatlı fonlar (ARL vb.)."""
+    ONCEKI = [["AAK", "ATA PORTFÖY ÇOKLU VARLIK", 34.0],
+              ["ARL", "AK PORTFÖY BİRİNCİ FON SEPETİ FONU", 16.9],
+              ["ESK", "KAPANMIŞ FON", 5.0],
+              ["YOK", "ARŞİVSİZ FON", 2.0]]
+
+    def test_bugun_olmayan_son_gercek_fiyatla_tasinir(self):
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "ARL", {"2026-11-27": 16.8, "2026-11-30": 16.95})
+            tas, dolan = u.son_bilineni_tasi(YAT, self.ONCEKI, "2026-12-01", dizin=dz)
+            # Fiyat Gist'teki değil arşivdeki son GERÇEK fiyat; ad önceki Gist'ten.
+            self.assertEqual(tas, [["ARL", "AK PORTFÖY BİRİNCİ FON SEPETİ FONU", 16.95]])
+            self.assertEqual(sorted(dolan), ["ESK", "YOK"])
+
+    def test_bugun_olan_fon_tasinmaz_bugunku_fiyat_kalir(self):
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "AAK", {"2026-11-30": 1.0})
+            tas, _ = u.son_bilineni_tasi(YAT, self.ONCEKI[:1], "2026-12-01", dizin=dz)
+            self.assertEqual(tas, [])
+
+    def test_uc_is_gunu_siniri(self):
+        onceki = [["ARL", "ARL", 1.0]]
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "ARL", {"2026-11-26": 16.7})          # Per → Pzt 1 Ara: 3 iş günü
+            self.assertEqual(len(u.son_bilineni_tasi([], onceki, "2026-12-01", dizin=dz)[0]), 1)
+            _arsiv(dz, "ARL", {"2026-11-25": 16.7})          # Çar → 4 iş günü: düşer
+            tas, dolan = u.son_bilineni_tasi([], onceki, "2026-12-01", dizin=dz)
+            self.assertEqual((tas, dolan), ([], ["ARL"]))
+            _arsiv(dz, "ARL", {"2026-11-27": 16.7})          # Cum → Pzt: hafta sonu sayılmaz
+            self.assertEqual(len(u.son_bilineni_tasi([], onceki, "2026-11-30", dizin=dz)[0]), 1)
+
+    def test_sifir_bozuk_ve_gelecek_tarihli_arsiv_tasinmaz(self):
+        onceki = [["A", "a", 1.0], ["B", "b", 1.0], ["C", "c", 1.0]]
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "A", {"2026-11-30": 0})
+            with open(os.path.join(dz, "B.json"), "w") as f:
+                f.write("{bozuk")
+            _arsiv(dz, "C", {"2026-12-02": 3.0})
+            tas, dolan = u.son_bilineni_tasi([], onceki, "2026-12-01", dizin=dz)
+            self.assertEqual(tas, [])
+            self.assertEqual(dolan, ["A", "B", "C"])
+
+    def test_haric_kod_tasinmaz(self):
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "ARL", {"2026-11-30": 16.95})
+            tas, _ = u.son_bilineni_tasi([], [["ARL", "x", 1.0]], "2026-12-01",
+                                         haric={"ARL"}, dizin=dz)
+            self.assertEqual(tas, [])
+
+
+class _AnaAkis(unittest.TestCase):
+    """main() için ağsız düzen: TEFAS, Gist ve arşiv sahte."""
     def setUp(self):
         self.yazilan = {}
         self._cek, self._yaz, self._ars = u.tefas_cek, u.gist_yaz, u.arsive_yaz
+        self._oku, self._son = u.gist_oku, u.arsiv_son_fiyat
         u.gist_yaz = lambda d: self.yazilan.update(d)
         u.arsive_yaz = lambda s, *a, **k: len(s)
+        u.gist_oku = lambda: {"foy-fonlar.json": [], "foy-emeklilik.json": []}
 
     def tearDown(self):
         u.tefas_cek, u.gist_yaz, u.arsive_yaz = self._cek, self._yaz, self._ars
+        u.gist_oku, u.arsiv_son_fiyat = self._oku, self._son
 
     def _ham(self, satirlar):
         return [{"fonKodu": k, "fonUnvan": a, "fiyat": f} for k, a, f in satirlar]
+
+
+class Izolasyon(_AnaAkis):
+    """main(): EMK çekimi patlasa da YAT yazılır, EMK boş yazılır."""
 
     def test_emk_hatasi_yat_i_durdurmaz(self):
         def cek(tip, gun):
@@ -104,6 +180,66 @@ class Izolasyon(unittest.TestCase):
         u.arsive_yaz = lambda *a, **k: self.fail("kuru arşive yazdı")
         u.main(kuru=True)
         self.assertEqual(self.yazilan, {})
+
+
+class AnaAkisTasima(_AnaAkis):
+    """main() ile uçtan uca: taşıma Gist'e girer, arşive GİRMEZ."""
+    BUGUN = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
+
+    def setUp(self):
+        super().setUp()
+        self.arsive = []
+        u.arsive_yaz = lambda s, *a, **k: (self.arsive.extend(s), len(s))[1]
+        u.arsiv_son_fiyat = lambda kod, dizin=None: {
+            "ARL": (self.BUGUN, 16.95), "EMX": (self.BUGUN, 2.5), "AAK": (self.BUGUN, 30.0),
+        }.get(kod)
+        u.gist_oku = lambda: {
+            "foy-fonlar.json": YAT + [["ARL", "AK PORTFÖY BİRİNCİ FON SEPETİ FONU", 16.9]],
+            "foy-emeklilik.json": EMK + [["EMX", "GEÇ EMK", 2.4], ["AAK", "ÇAKIŞAN", 1.0]],
+        }
+
+    def _gist(self, ad):
+        return json.loads(self.yazilan[ad]["content"])
+
+    def test_tasinan_gist_e_girer_arsive_sahte_gun_yazilmaz(self):
+        u.tefas_cek = lambda tip, gun: self._ham(YAT if tip == "YAT" else EMK)
+        u.main()
+        self.assertEqual(self._gist("foy-fonlar.json"),
+                         YAT + [["ARL", "AK PORTFÖY BİRİNCİ FON SEPETİ FONU", 16.95]])
+        # EMK: geç fon taşınır; YAT'ta olan kod (AAK) EMK'ya taşınmaz (çakışma kuralı).
+        self.assertEqual(self._gist("foy-emeklilik.json"), EMK + [["EMX", "GEÇ EMK", 2.5]])
+        kodlar = [s[0] for s in self.arsive]
+        self.assertNotIn("ARL", kodlar)
+        self.assertNotIn("EMX", kodlar)
+        self.assertEqual(sorted(kodlar), sorted(s[0] for s in YAT + EMK))
+
+    def test_emk_alinamazsa_tasima_yok_bos_liste(self):
+        def cek(tip, gun):
+            if tip == "EMK":
+                raise TimeoutError("EMK zaman aşımı")
+            return self._ham(YAT)
+        u.tefas_cek = cek
+        u.main()
+        self.assertEqual(self._gist("foy-emeklilik.json"), [])
+        self.assertIn("ARL", [s[0] for s in self._gist("foy-fonlar.json")])
+
+    def test_gist_okunamazsa_eski_davranis(self):
+        def patla():
+            raise OSError("ağ yok")
+        u.gist_oku = patla
+        u.tefas_cek = lambda tip, gun: self._ham(YAT if tip == "YAT" else EMK)
+        u.main()
+        self.assertEqual(self._gist("foy-fonlar.json"), YAT)
+        self.assertEqual(self._gist("foy-emeklilik.json"), EMK)
+
+    def test_yat_tasimasi_bugunku_emk_kodunu_ezmez(self):
+        # Önceki Gist'te YAT olarak duran kod bugün EMK'da gerçek fiyatla geldiyse taşınmaz.
+        u.gist_oku = lambda: {"foy-fonlar.json": [["AEK", "ESKİ YAT ADI", 9.0]],
+                              "foy-emeklilik.json": []}
+        u.tefas_cek = lambda tip, gun: self._ham(YAT if tip == "YAT" else EMK)
+        u.main()
+        self.assertEqual(self._gist("foy-fonlar.json"), YAT)
+        self.assertEqual(self._gist("foy-emeklilik.json"), EMK)
 
 
 if __name__ == "__main__":
