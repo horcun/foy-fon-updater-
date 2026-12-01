@@ -243,8 +243,11 @@ def arsive_yaz(satirlar, bugun_anahtar, simdi, dizin=ARSIV_DIZIN):
     return yazilan
 
 
-def kuru_onceki_gun_tanisi(today, yat, yat_gist):
-    """Yalnız KURU: önceki iş gününü de sorgulamak arşive ek bir şey getirir mi?"""
+def kuru_onceki_gun_tanisi(today, yat, yat_gist, onceki=None):
+    """Yalnız KURU: önceki iş gününü de sorgulamak arşive ek bir şey getirir mi?
+    Ayrıca SABAH BENZETİMİ: şu anki Gist (son koşunun bugünkü listesi) "bugün",
+    TEFAS'ın önceki iş günü listesi "önceki Gist" sayılır — gün içinde geç
+    fonlar fiyatlandıktan sonra da sabah koşusu gerçek veriyle yeniden oynanır."""
     try:
         dun = onceki_is_gunu(today)
         dun_yat = foy_bicimi(tefas_cek("YAT", dun))
@@ -257,6 +260,21 @@ def kuru_onceki_gun_tanisi(today, yat, yat_gist):
               f"bunlardan arşivde hiç olmayan {len(arsivsiz)}; taşımaya rağmen Gist dışında {len(disarida)}")
         if disarida:
             print("  Gist dışında kalanlar: " + " ".join(disarida))
+        if onceki is not None:
+            sabah = onceki[GIST_FILENAME]
+            bugun_anahtar = datetime.strptime(today, "%Y%m%d").strftime("%Y-%m-%d")
+            tas, dolan = son_bilineni_tasi(sabah, dun_yat, bugun_anahtar)
+            kodlar = {s[0] for s in sabah + tas}
+            print(f"KURU SABAH BENZETİMİ — son Gist YAT {len(sabah)} fon + taşınan {len(tas)}"
+                  f" = {len(sabah) + len(tas)} (düşen {len(dolan)}); ARL: "
+                  f"{'EVET' if 'ARL' in kodlar else 'HAYIR'}")
+            for s in tas:
+                if s[0] == "ARL":
+                    print(f"  ARL satırı: {s}")
+            if tas:
+                print("  taşınan: " + " ".join(s[0] for s in tas))
+            if dolan:
+                print("  düşen: " + " ".join(dolan))
     except Exception as e:
         print(f"KURU TANI — önceki iş günü sorgulanamadı: {e}")
 
@@ -282,7 +300,7 @@ def main(kuru=False):
 
     bugun_anahtar = datetime.now().strftime("%Y-%m-%d")
     # Son bilineni taşı — kendi hata kapsamında; bozulursa eski davranış sürer.
-    yat_gist, emk_gist = yat, emk
+    yat_gist, emk_gist, onceki = yat, emk, None
     try:
         onceki = gist_oku()
         yat_tas, yat_dolan = son_bilineni_tasi(
@@ -317,7 +335,7 @@ def main(kuru=False):
         print(f"KURU — ARL Gist listesinde: {'EVET' if any(s[0] == 'ARL' for s in yat_gist) else 'HAYIR'}"
               f" (bugünkü TEFAS'ta: {'EVET' if any(s[0] == 'ARL' for s in yat) else 'HAYIR'},"
               f" taşınan: {'EVET' if 'ARL' in tasindi else 'HAYIR'})")
-        kuru_onceki_gun_tanisi(today, yat, yat_gist)
+        kuru_onceki_gun_tanisi(today, yat, yat_gist, onceki)
         print("KURU — Gist ve arşiv yazılmadı.")
         return
 
