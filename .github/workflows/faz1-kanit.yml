@@ -1,0 +1,18 @@
+# Lisans faz 1 — FÖY uygulaması kanıt ölçümleri (2 Ara 2026, Mergen). SALT OKUMA:
+# Gist'e, arşive, depoya hiçbir şey yazmaz. Yalnız claude/** dalında koşar.
+name: FÖY — faz 1 kanıt (salt okuma)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/faz1-kanit']
+    paths: ['.github/workflows/faz1-kanit.yml', 'kanit/**']
+permissions:
+  contents: read
+jobs:
+  olc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ölç
+        run: python3 kanit/olc1.py
