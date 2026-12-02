@@ -9,38 +9,11 @@ on:
 permissions:
   contents: read
 jobs:
-  a-liste:
+  a2-topla:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: sha256sum kanit/app/services/*.js && node kanit/a_liste.mjs
-  b-gecmis:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix: { parca: [0, 1, 2, 3, 4, 5] }
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 kanit/b_gecmis.py ${{ matrix.parca }} 6
-  c-tarihli:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 kanit/c_tarihli.py
-  d-bist:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 kanit/d_bist.py
-  e-altins1:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 kanit/e_altins1.py
+      - run: python3 kanit/a2_topla.py
+      - uses: actions/upload-artifact@v4
+        with: { name: a2, path: cikti/a2.json, retention-days: 30 }
