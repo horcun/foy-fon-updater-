@@ -32,7 +32,7 @@ for h in HISSE:
     for x in i.get("value") or []:
         g = str(x.get("HGDG_TARIH", ""))
         g = f"{g[6:10]}-{g[3:5]}-{g[0:2]}" if len(g) >= 10 and g[2] in "-./" else g[:10]
-        if x.get("HGDG_KAPANIS"): resmi[g] = float(x["HGDG_KAPANIS"])
+        if x.get("HG_KAPANIS"): resmi[g] = float(x["HG_KAPANIS"])   # düzeltilmemiş resmî kapanış (HGDG_ temettü düzeltmeli)
     if h == HISSE[0]: print("  örnek İş satırı:", (i.get("value") or [None])[0])
     gunler = sorted(g for g in resmi if g < bugun)[-60:]
     for g in gunler:
