@@ -1,5 +1,5 @@
-# Lisans faz 1 — FÖY uygulaması kanıt ölçümleri (2 Ara 2026, Mergen). SALT OKUMA:
-# Gist'e, arşive, depoya hiçbir şey yazmaz. Yalnız claude/** dalında koşar.
+# Lisans faz 1 — FÖY uygulaması kanıt ölçümleri (2–3 Ara 2026, Mergen). SALT OKUMA:
+# Gist'e, arşive, depoya hiçbir şey yazmaz. Yalnız claude/faz1-kanit dalında koşar.
 name: FÖY — faz 1 kanıt (salt okuma)
 on:
   workflow_dispatch:
@@ -9,10 +9,38 @@ on:
 permissions:
   contents: read
 jobs:
-  olc:
+  a-liste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sha256sum kanit/app/services/*.js && node kanit/a_liste.mjs
+  b-gecmis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { parca: [0, 1, 2, 3, 4, 5] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kanit/b_gecmis.py ${{ matrix.parca }} 6
+  c-tarihli:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Ölç
-        run: python3 kanit/olc1.py
+      - run: python3 kanit/c_tarihli.py
+  d-bist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kanit/d_bist.py
+  e-altins1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kanit/e_altins1.py
