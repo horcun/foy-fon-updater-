@@ -31,6 +31,8 @@ export const TEFAS_GECMIS_URL = 'https://www.tefas.gov.tr/api/funds/fonFiyatBilg
 
 export const TASIMA_IS_GUNU = 3;          // update_fon.py ile aynı
 export const ISTEK_ARASI_MS = 1500;       // kuyruk: iki TEFAS isteği arası en az
+let istekArasiMs = ISTEK_ARASI_MS;
+export function _istekAraliginiAyarla(ms) { istekArasiMs = ms; }   // yalnız testler
 export const BEKLEME_429_MS = 60000;      // 429 sonrası kuyruğun durduğu süre
 const ZAMAN_ASIMI_MS = 20000;             // liste ~450 KB; yavaş hatta takılmasın
 export const PERIYOTLAR = [1, 3, 6, 12, 36, 60];   // TEFAS'ın kabul ettiği ay sayıları
@@ -109,7 +111,7 @@ export function tefasDurduMu(nowMs = Date.now()) { return nowMs < durdurBitisMs;
 export function tefasSirada(is, { simdi = () => Date.now(), bekle = uyu } = {}) {
   const sonuc = kuyrukSonu.then(async () => {
     if (simdi() < durdurBitisMs) return null;
-    const ara = sonIstekMs + ISTEK_ARASI_MS - simdi();
+    const ara = sonIstekMs + istekArasiMs - simdi();
     if (ara > 0) await bekle(ara);
     sonIstekMs = simdi();
     try {
@@ -128,7 +130,7 @@ async function postJson(fetchFn, url, govde, referer) {
   try {
     const r = await fetchFn(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json',
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', Accept: 'application/json',
                  Origin: 'https://www.tefas.gov.tr', Referer: referer },
       body: JSON.stringify(govde),
       ...(c ? { signal: c.signal } : {}),
@@ -145,36 +147,58 @@ async function postJson(fetchFn, url, govde, referer) {
 }
 
 // ── Günlük liste ──────────────────────────────────────────────────────────
-// Bir gün + tip için TEFAS listesi → [[KOD, Ad, fiyat]] | null (hata/429).
-export async function tefasListe(tip, gunAnahtar, { fetchFn = fetch, sira = tefasSirada } = {}) {
+// TEFAS toplu listesi, bir gün ya da gün aralığı + tip → ham satırlar | null (hata/429/bozuk).
+// Veri yok (hafta sonu, henüz yayınlanmamış gün) → [].
+async function tefasHam(tip, basGun, bitGun, { fetchFn = fetch, sira = tefasSirada } = {}) {
   const veri = await sira(() => postJson(fetchFn, TEFAS_LISTE_URL, {
     dil: 'TR', fonTipi: tip, fonKod: null, fonGrup: null,
-    basTarih: tefasTarih(gunAnahtar), bitTarih: tefasTarih(gunAnahtar),
+    basTarih: tefasTarih(basGun), bitTarih: tefasTarih(bitGun),
     fonTurAciklama: null, fonTurKod: null, fonUnvanTip: null, kurucuKod: null, sfonTurKod: null,
   }, `https://www.tefas.gov.tr/tr/fon-verileri?fundType=${tip}`));
-  // Veri yok (hafta sonu, henüz yayınlanmamış gün) → [] ; hata/429/bozuk yanıt → null.
   if (!veri || !Array.isArray(veri.resultList)) return null;
-  return foyBicimi(veri.resultList);
+  return veri.resultList;
 }
 
-// Önceki iş günlerinin listeleri gün içinde değişmez → TSİ günü başına bir kez.
-const gecmisListeOnbellek = new Map();   // `${tip}|${gun}` → liste
-export function _listeOnbellegiSifirla() { gecmisListeOnbellek.clear(); }
+// Bir gün + tip için TEFAS listesi → [[KOD, Ad, fiyat]] | null — güncelleyicinin sorgusunun birebiri.
+export async function tefasListe(tip, gunAnahtar, ops = {}) {
+  const ham = await tefasHam(tip, gunAnahtar, gunAnahtar, ops);
+  return ham ? foyBicimi(ham) : null;
+}
 
-async function eskiGunListesi(tip, gun, ops) {
-  const k = `${tip}|${gun}`;
-  if (gecmisListeOnbellek.has(k)) return gecmisListeOnbellek.get(k);
-  const l = await tefasListe(tip, gun, ops);
-  if (l) gecmisListeOnbellek.set(k, l);
-  if (gecmisListeOnbellek.size > 24) gecmisListeOnbellek.delete(gecmisListeOnbellek.keys().next().value);
-  return l;
+// Önceki TASIMA_IS_GUNU iş gününün listesi TEK aralık sorgusuyla (ölçüm: 3 gün YAT 1,3 MB, EMK 0,3 MB;
+// gün gün 6 istek yerine 2 — TEFAS liste ucu art arda ~6 istekte 429 verebiliyor). Geçmiş günler
+// gün içinde değişmez → TSİ günü başına bir kez. Döner: { adaylar: [[KOD, Ad, fiyat]] (yeniden
+// eskiye), sonFiyat: { KOD: [gün, fiyat] } (en yeni gerçek fiyat) } | null.
+const aralikOnbellek = new Map();   // `${tip}|${bugun}` → sonuç
+export function _listeOnbellegiSifirla() { aralikOnbellek.clear(); }
+
+async function oncekiGunler(tip, bugun, ops) {
+  const k = `${tip}|${bugun}`;
+  if (aralikOnbellek.has(k)) return aralikOnbellek.get(k);
+  const gunler = [];
+  for (let g = bugun, i = 0; i < TASIMA_IS_GUNU; i++) { g = oncekiIsGunu(g); gunler.push(g); }
+  const ham = await tefasHam(tip, gunler[gunler.length - 1], gunler[0], ops);
+  if (!ham) return null;
+  const satirlar = ham
+    .map((f) => ({ g: String(f?.tarih ?? '').slice(0, 10), s: foyBicimi([f])[0] }))
+    .filter((x) => x.s && /^\d{4}-\d{2}-\d{2}$/.test(x.g))
+    .sort((x, y) => (x.g < y.g ? 1 : x.g > y.g ? -1 : 0));
+  const sonFiyat = {};
+  for (const { g, s } of satirlar) if (!sonFiyat[s[0]]) sonFiyat[s[0]] = [g, s[2]];
+  const sonuc = { adaylar: satirlar.map((x) => x.s), sonFiyat };
+  for (const eskiK of [...aralikOnbellek.keys()]) if (!eskiK.endsWith('|' + bugun)) aralikOnbellek.delete(eskiK);
+  aralikOnbellek.set(k, sonuc);       // yalnız bugünün aralıkları tutulur
+  return sonuc;
 }
 
 /**
- * Güncelleyicinin Gist'e yazdığı listenin TELEFONDA kurulmuş hâli.
+ * Güncelleyicinin Gist'e yazdığı listenin TELEFONDA kurulmuş hâli (update_fon.py main).
  *   onceki: { yat, emk } — bu cihazda en son kurulan liste (güncelleyicinin "önceki Gist"i)
  * Döner: { yat, emk } (emk null → EMK alınamadı; uygulama o gün BES'e dokunmaz) | null.
  * YAT alınamazsa null (Gist çekimi başarısız gibi — uygulama eldekiyle sürer).
+ * İstek: günün ilk kurulumunda 4 (bugün YAT, bugün EMK, önceki 3 iş günü YAT ve EMK),
+ * sonrakilerde 2 (yalnız bugün). Taşıma listesi alınamazsa güncelleyicinin hata kuralı:
+ * o tur taşıma yapılmaz, bugünkü liste kullanılır.
  */
 export async function gunlukFonListesi({ nowMs = Date.now(), onceki = null, fetchFn = fetch, sira = tefasSirada } = {}) {
   const ops = { fetchFn, sira };
@@ -184,23 +208,17 @@ export async function gunlukFonListesi({ nowMs = Date.now(), onceki = null, fetc
   let emk = await tefasListe('EMK', bugun, ops);
   if (emk) emk = emkAyikla(yat, emk);
 
-  // Son bilineni taşı: önceki TASIMA_IS_GUNU iş gününün listeleri (gün başına bir kez çekilir).
-  const gunler = [];
-  for (let g = bugun, i = 0; i < TASIMA_IS_GUNU; i++) { g = oncekiIsGunu(g); gunler.push(g); }
   const tasi = async (tip, bugunku, oncekiListe, haric) => {
-    const sonFiyat = {};
-    const adaylar = [...(oncekiListe || [])];
-    for (const g of gunler) {                         // yeniden eskiye: ilk bulunan en yeni
-      const l = await eskiGunListesi(tip, g, ops);
-      for (const s of l || []) {
-        if (!sonFiyat[s[0]]) sonFiyat[s[0]] = [g, s[2]];
-        adaylar.push(s);
-      }
-    }
-    return sonBilineniTasi(bugunku, adaylar, bugun, { haric, sonFiyat });
+    const o = await oncekiGunler(tip, bugun, ops);
+    if (!o) return [];
+    // Adaylar: önce önceki liste, sonra önceki iş günleri (yeniden eskiye) — aday_listesi sırası.
+    return sonBilineniTasi(bugunku, [...(oncekiListe || []), ...o.adaylar], bugun, { haric, sonFiyat: o.sonFiyat });
   };
-  const yatSon = yat.concat(await tasi('YAT', yat, onceki?.yat));
-  const emkSon = emk ? emk.concat(await tasi('EMK', emk, onceki?.emk, yatSon.map((s) => s[0]))) : null;
+  // Dışlamalar update_fon.py ile aynı: YAT taşımasında bugünkü EMK kodları, EMK taşımasında
+  // son YAT listesi; sonda taşıma sonrası çakışan EMK kodu atılır.
+  const yatSon = yat.concat(await tasi('YAT', yat, onceki?.yat, (emk || []).map((s) => s[0])));
+  const emkSon = emk ? emkAyikla(yatSon, emk.concat(await tasi('EMK', emk, onceki?.emk, yatSon.map((s) => s[0])))) : null;
+  if (emkSon) emkKodlariniAyarla(emkSon.map((s) => s[0]));
   return { yat: yatSon, emk: emkSon };
 }
 
@@ -208,7 +226,7 @@ export async function gunlukFonListesi({ nowMs = Date.now(), onceki = null, fetc
 // Başlangıcı kapsayan en küçük periyot (ay). 5 yıldan eskisi istenirse 60.
 export function periyotSec(baslangicMs, nowMs) {
   const ay = (nowMs - baslangicMs) / (30.44 * 86400000);
-  for (const p of PERIYOTLAR) if (ay <= p - 0.25) return p;
+  for (const p of PERIYOTLAR) if (ay <= p - 0.1) return p;   // ~3 gün pay: periyot takvim ayıdır
   return 60;
 }
 
@@ -226,20 +244,24 @@ export function gecmisHaritasi(satirlar) {
 const gecmisOnbellek = new Map();   // kod → { periyot, gun, daily, ts } ya da { soz }
 export function _gecmisOnbellegiSifirla() { gecmisOnbellek.clear(); }
 const BASARISIZ_TEKRAR_MS = 5 * 60 * 1000;
+const YENIDEN_SOR_MS = 30 * 60 * 1000;
 
 /**
  * Fonun günlük fiyat geçmişi { 'YYYY-MM-DD': fiyat } | null.
  * Aynı TSİ gününde ve yeterli periyotla alınmışsa ağa gitmez; aynı anda gelen
  * çağrılar tek isteği paylaşır. Başarısız deneme 5 dk içinde tekrarlanmaz.
  */
-export async function fonGecmisi(kod, { baslangicMs = null, nowMs = Date.now(), fetchFn = fetch, sira = tefasSirada } = {}) {
+export async function fonGecmisi(kod, { baslangicMs = null, gerekenGun = null, nowMs = Date.now(), fetchFn = fetch, sira = tefasSirada } = {}) {
   const k = String(kod || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{3}$/.test(k)) return null;
   const istenen = periyotSec(baslangicMs ?? nowMs - 31 * 86400000, nowMs);
   const bugun = trGunAnahtari(nowMs);
   const e = gecmisOnbellek.get(k);
   if (e?.soz && e.periyot >= istenen) return e.soz;
-  if (e?.daily && e.gun === bugun && e.periyot >= istenen) return e.daily;
+  // gerekenGun (ör. günlük referansın seansı) önbellekte yoksa ve önbellek 30 dk'dan eskiyse
+  // yeniden sorulur: sabah alınan geçmişte bugünün NAV'ı henüz yoktur (TEFAS ~09:30'da yayınlar).
+  const eksik = gerekenGun && e?.daily && !(gerekenGun in e.daily) && nowMs - e.ts >= YENIDEN_SOR_MS;
+  if (e?.daily && e.gun === bugun && e.periyot >= istenen && !eksik) return e.daily;
   if (e && !e.daily && !e.soz && e.periyot >= istenen && nowMs - e.ts < BASARISIZ_TEKRAR_MS) return null;
 
   const periyot = Math.max(istenen, e?.periyot && e.gun === bugun ? e.periyot : 0);
@@ -255,4 +277,24 @@ export async function fonGecmisi(kod, { baslangicMs = null, nowMs = Date.now(), 
   })();
   gecmisOnbellek.set(k, { periyot, soz, ts: nowMs });
   return soz;
+}
+
+// ── Eski arşivin başladığı gün (kırpma) ───────────────────────────────────
+// Eski açık arşiv (foy-fon-updater-/gecmis) yatırım fonlarında 31 Tem 2026'dan, BES
+// fonlarında 12 Eki 2026'dan, altın sertifikasında 9 Eki 2026'dan başlıyordu. TEFAS ve İş
+// Yatırım daha eskisini de veriyor; kullanıcı grafiğinde fark görmesin diye o günlerden
+// öncesi kırpılır (Orçun 2 Ara: "Kullanıcı deneyimi açısından hiçbir fark olmayacak").
+// Kırpmayı kaldırmak bir karar işidir (Tuna/Orçun) — kaldırılırsa geçmiş tarihli varlığın
+// grafiği o tarihlere de doğru fiyatla uzar.
+export const GECMIS_ALT_SINIR = { YAT: '2026-07-31', EMK: '2026-10-12', ALTINS1: '2026-10-09' };
+const emkKodlari = new Set();       // gunlukFonListesi her başarılı turda tazeler
+export function emkKodlariniAyarla(kodlar) { emkKodlari.clear(); for (const k of kodlar || []) emkKodlari.add(k); }
+
+export function gecmisKirp(kod, daily) {
+  if (!daily) return null;
+  const k = String(kod || '').toUpperCase();
+  const sinir = GECMIS_ALT_SINIR[k] ?? (emkKodlari.has(k) ? GECMIS_ALT_SINIR.EMK : GECMIS_ALT_SINIR.YAT);
+  const out = {};
+  for (const [g, v] of Object.entries(daily)) if (g >= sinir) out[g] = v;
+  return Object.keys(out).length > 0 ? out : null;
 }

@@ -9,9 +9,17 @@ on:
 permissions:
   contents: read
 jobs:
-  a2-topla:
+  a-liste:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 kanit/a2_topla.py && python3 kanit/a3_analiz.py
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sha256sum kanit/app/services/*.js && node kanit/a_liste.mjs
+  f-kapanan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kanit/f_kapanan.py
