@@ -242,5 +242,60 @@ class AnaAkisTasima(_AnaAkis):
         self.assertEqual(self._gist("foy-emeklilik.json"), EMK)
 
 
+
+class DunTefasAday(_AnaAkis):
+    """2 Ara: Gist'ten taşıma kuralından ÖNCE düşmüş fon (ARL) önceki iş gününün
+    TEFAS listesinden aday olur; fiyat arşiv ile önceki gün arasından yeni olan."""
+    ARL = ["ARL", "AK PORTFÖY BİRİNCİ FON SEPETİ FONU", 17.95]
+
+    def setUp(self):
+        super().setUp()
+        dt = __import__("datetime")
+        self.bugun = dt.datetime.now().strftime("%Y%m%d")
+        self.dun = u.onceki_is_gunu(self.bugun)
+        self.dun_anahtar = dt.datetime.strptime(self.dun, "%Y%m%d").strftime("%Y-%m-%d")
+        # Arşivde ARL'nin son günü önceki günden ESKİ (1 Ara yazılmamıştı).
+        eski = (dt.datetime.strptime(self.dun, "%Y%m%d") - dt.timedelta(days=1)).strftime("%Y-%m-%d")
+        u.arsiv_son_fiyat = lambda kod, dizin=None: {"ARL": (eski, 17.93)}.get(kod)
+        u.gist_oku = lambda: {"foy-fonlar.json": YAT, "foy-emeklilik.json": EMK}
+
+    def _gist(self, ad):
+        return json.loads(self.yazilan[ad]["content"])
+
+    def test_aday_listesi_sira_ve_tekrar(self):
+        self.assertEqual(u.aday_listesi([["A", "a", 1]], [["B", "b", 2], ["A", "x", 9]]),
+                         [["A", "a", 1], ["B", "b", 2]])
+
+    def test_onceki_gunde_olan_onceki_gistte_olmayan_tasinir(self):
+        def cek(tip, gun):
+            if tip == "YAT":
+                return self._ham(YAT + ([self.ARL] if gun == self.dun else []))
+            return self._ham(EMK)
+        u.tefas_cek = cek
+        u.main()
+        # Önceki günün gerçek TEFAS fiyatı arşivdekinden yeni → o yazılır.
+        self.assertEqual(self._gist("foy-fonlar.json"), YAT + [self.ARL])
+
+    def test_onceki_gun_alinamazsa_eski_davranis(self):
+        def cek(tip, gun):
+            if gun != self.bugun:
+                raise TimeoutError("önceki gün zaman aşımı")
+            return self._ham(YAT if tip == "YAT" else EMK)
+        u.tefas_cek = cek
+        u.main()
+        self.assertEqual(self._gist("foy-fonlar.json"), YAT)
+        self.assertEqual(self._gist("foy-emeklilik.json"), EMK)
+
+    def test_yeni_olan_fiyat_secilir(self):
+        u.arsiv_son_fiyat = self._son          # gerçek arşiv okuyucusu (geçici dizin)
+        with tempfile.TemporaryDirectory() as dz:
+            _arsiv(dz, "ARL", {"2026-12-01": 18.0})
+            tas, _ = u.son_bilineni_tasi([], [self.ARL], "2026-12-02", dizin=dz,
+                                         dun_fiyat={"ARL": ("2026-11-30", 17.9)})
+            self.assertEqual(tas[0][2], 18.0)      # arşiv daha yeni
+            tas, _ = u.son_bilineni_tasi([], [self.ARL], "2026-12-02", dizin=dz,
+                                         dun_fiyat={"ARL": ("2026-12-01", 18.1)})
+            self.assertEqual(tas[0][2], 18.0)      # aynı gün: arşiv korunur
+
 if __name__ == "__main__":
     unittest.main()

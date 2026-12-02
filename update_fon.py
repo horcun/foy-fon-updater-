@@ -23,6 +23,13 @@ eski fiyatla sonsuza dek kalmasın). Taşınan fiyat arşive YAZILMAZ — arşiv
 TEFAS'ın o güne ait fiyatını tutar. EMK'da aynı kural yalnız EMK çekimi
 başarılıysa uygulanır; EMK alınamazsa dosya yine BOŞ yazılır (yukarıdaki kural).
 
+Önceki iş gününün TEFAS listesi de aday (2 Ara 2026, Orçun: "ARL hala eklenmiyor"):
+taşıma adayları yalnız önceki Gist'ten seçilince, kural gelmeden ÖNCE Gist'ten
+düşmüş bir fon (ARL, 1 Ara sabahı) bir daha hiç aday olamıyordu. Artık aday =
+önceki Gist ∪ önceki iş gününün TEFAS listesi; fiyat = arşivdeki son gerçek fiyat
+ile önceki iş gününün TEFAS fiyatından YENİ olanı (ikisi de gerçek TEFAS fiyatı).
+Önceki gün sorgusu kendi hata kapsamındadır; alınamazsa eski davranış sürer.
+
 Koşum: python update_fon.py          (yazar)
        python update_fon.py --kuru   (gerçek veriyle ölçer, hiçbir yere yazmaz)
 Kurallar (ağsız): python -m unittest test_update_fon
@@ -132,10 +139,12 @@ def arsiv_son_fiyat(kod, dizin=ARSIV_DIZIN):
     return gun, gecerli[gun]
 
 
-def son_bilineni_tasi(bugunku, onceki, bugun_anahtar, haric=(), dizin=ARSIV_DIZIN):
-    """Önceki Gist'te olup bugünkü listede olmayan fonları arşivdeki son gerçek
-    fiyatla döndürür (ad önceki Gist'ten). haric: başka dosyada bugün yer alan
-    kodlar (aynı kod iki dosyada olmasın). Döner: (tasinan, sure_dolan_kodlar)."""
+def son_bilineni_tasi(bugunku, onceki, bugun_anahtar, haric=(), dizin=ARSIV_DIZIN, dun_fiyat=None):
+    """Aday listesinde (önceki Gist ∪ önceki iş günü TEFAS) olup bugünkü listede
+    olmayan fonları son gerçek fiyatla döndürür (ad aday listesinden). Son gerçek
+    fiyat = arşivdeki son gün ile dun_fiyat'taki {kod: (gün, fiyat)} arasından YENİ
+    olan. haric: başka dosyada bugün yer alan kodlar (aynı kod iki dosyada olmasın).
+    Döner: (tasinan, sure_dolan_kodlar)."""
     var = {s[0] for s in bugunku} | set(haric)
     tasinan, sure_dolan = [], []
     for satir in onceki or []:
@@ -143,6 +152,9 @@ def son_bilineni_tasi(bugunku, onceki, bugun_anahtar, haric=(), dizin=ARSIV_DIZI
         if kod in var:
             continue
         son = arsiv_son_fiyat(kod, dizin)
+        dun = (dun_fiyat or {}).get(kod)
+        if dun and dun[1] and dun[1] > 0 and (son is None or dun[0] > son[0]):
+            son = dun
         if son is None or son[0] > bugun_anahtar \
                 or is_gunu_farki(son[0], bugun_anahtar) > TASIMA_IS_GUNU:
             sure_dolan.append(kod)
@@ -150,6 +162,31 @@ def son_bilineni_tasi(bugunku, onceki, bugun_anahtar, haric=(), dizin=ARSIV_DIZI
         tasinan.append([kod, ad, son[1]])
         var.add(kod)
     return tasinan, sure_dolan
+
+
+def aday_listesi(onceki_gist, dun_tefas):
+    """Taşıma adayları: önceki Gist, sonra önceki iş gününün TEFAS listesinde olup
+    önceki Gist'te olmayanlar (sıra korunur, kod tekrarı yok)."""
+    gorulen, sonuc = set(), []
+    for satir in list(onceki_gist or []) + list(dun_tefas or []):
+        if satir[0] in gorulen:
+            continue
+        gorulen.add(satir[0])
+        sonuc.append(satir)
+    return sonuc
+
+
+def dun_tefas(fon_tipi, today):
+    """Önceki iş gününün TEFAS listesi ve {kod: (YYYY-MM-DD, fiyat)}; alınamazsa ([], {})."""
+    try:
+        dun = onceki_is_gunu(today)
+        liste = foy_bicimi(tefas_cek(fon_tipi, dun))
+        anahtar = datetime.strptime(dun, "%Y%m%d").strftime("%Y-%m-%d")
+        print(f"ÖNCEKİ İŞ GÜNÜ {fon_tipi} ({anahtar}): {len(liste)} fon (taşıma adayı)")
+        return liste, {s[0]: (anahtar, s[2]) for s in liste}
+    except Exception as e:
+        print(f"UYARI — önceki iş günü {fon_tipi} alınamadı (yalnız önceki Gist aday): {e}")
+        return [], {}
 
 
 def gist_oku():
@@ -303,8 +340,10 @@ def main(kuru=False):
     yat_gist, emk_gist, onceki = yat, emk, None
     try:
         onceki = gist_oku()
+        dun_yat, dun_yat_fiyat = dun_tefas("YAT", today)
         yat_tas, yat_dolan = son_bilineni_tasi(
-            yat, onceki[GIST_FILENAME], bugun_anahtar, haric={s[0] for s in emk or []})
+            yat, aday_listesi(onceki[GIST_FILENAME], dun_yat), bugun_anahtar,
+            haric={s[0] for s in emk or []}, dun_fiyat=dun_yat_fiyat)
         yat_gist = yat + yat_tas
         print(f"TAŞIMA YAT: {len(yat_tas)} fon son gerçek fiyatıyla taşındı; "
               f"{len(yat_dolan)} fon {TASIMA_IS_GUNU} iş günü sınırını aştı/arşivde yok")
@@ -314,8 +353,10 @@ def main(kuru=False):
             print("  düşen YAT: " + " ".join(yat_dolan))
         # EMK alınamadıysa (None) taşıma YOK: dosya boş yazılır (başlıktaki kural).
         if emk is not None:
+            dun_emk, dun_emk_fiyat = dun_tefas("EMK", today)
             emk_tas, emk_dolan = son_bilineni_tasi(
-                emk, onceki[GIST_FILENAME_EMK], bugun_anahtar, haric={s[0] for s in yat_gist})
+                emk, aday_listesi(onceki[GIST_FILENAME_EMK], dun_emk), bugun_anahtar,
+                haric={s[0] for s in yat_gist}, dun_fiyat=dun_emk_fiyat)
             emk_gist = emk + emk_tas
             print(f"TAŞIMA EMK: {len(emk_tas)} fon taşındı; {len(emk_dolan)} fon düştü")
             if emk_tas:
