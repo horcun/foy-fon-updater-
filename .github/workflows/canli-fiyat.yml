@@ -1,0 +1,88 @@
+name: Canlı fiyat sağlık nöbetçisi
+
+# Günde bir kez FÖY'ün canlı fiyat uçlarına temsilci sembollerle bakar (canli_fiyat.py başlığı).
+# Hafta içi tam liste, Cumartesi yalnız kripto + fon. Yapay zekâ oturumu YOK; hiçbir yere fiyat yazmaz.
+# Yeşil: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalındaki son.json'a yazılır (kule oradan okur).
+# Kırmızı: tek Telegram mesajı (TELEGRAM_TOKEN + TELEGRAM_CHAT_ID varsa) + iş kırmızı biter.
+# Kayıt: kule ajanda/genel_mudur--canli-fiyat-saglik-kontrolu (Orçun, 3 Ara 2026).
+on:
+  schedule:
+    - cron: '45 14 * * 1-6'      # 17:45 TSİ · Pzt–Cmt (Pazar yok)
+  workflow_dispatch:
+  # claude/** dalında betik değişince: testler + gerçek uç denemesi (doğrulama koşusu).
+  push:
+    branches: ['claude/**']
+    paths: ['canli_fiyat.py', 'test_canli_fiyat.py', '.github/workflows/canli-fiyat.yml']
+
+permissions:
+  contents: write            # yalnız `saglik-sonuc` dalına sonuç JSON'u için
+
+concurrency:
+  group: canli-fiyat
+  cancel-in-progress: false
+
+jobs:
+  nobet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Kurallar (ağsız test)
+        run: python -m unittest test_canli_fiyat -v
+      - name: Canlı fiyat kontrolü
+        id: kontrol
+        continue-on-error: true
+        run: python canli_fiyat.py --cikti canli-fiyat-sonuc.json
+      - name: Sonucu saglik-sonuc dalına yaz
+        if: always()
+        run: |
+          set -e
+          # Her senaryoda kuleye bildirim (Orçun, 3 Ara): betik hiç sonuç yazamadan çöktüyse bile
+          # koşu numarası ve "nöbetçi hata verdi" damgası dosyaya düşer.
+          if [ ! -f canli-fiyat-sonuc.json ]; then
+            python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          z = datetime.now(timezone.utc)
+          tsi = z.hour * 60 + z.minute + 180
+          json.dump({"zaman": z.strftime("%Y-%m-%dT%H:%M:%SZ"), "tur": "hata", "durum": "hata",
+                     "kule_satiri": "Canlı fiyat ✗ %02d:%02d: nöbetçi hata verdi, kontrol yarım kaldı" % ((tsi // 60) % 24, tsi % 60),
+                     "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""), "kosu_kimligi": os.environ.get("GITHUB_RUN_ID", ""),
+                     "siniflar": {}, "kirmizilar": [], "belirsiz": [], "maddeler": []},
+                    open("canli-fiyat-sonuc.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          PY
+          fi
+          T=$(mktemp -d)
+          cp canli-fiyat-sonuc.json "$T/son.json"
+          cd "$T"
+          git init -q -b saglik-sonuc
+          git config user.name "foy-canli-fiyat"
+          git config user.email "canli-fiyat@users.noreply.github.com"
+          git add son.json
+          git commit -q -m "Canlı fiyat sonucu ${GITHUB_RUN_NUMBER}"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push -q --force origin saglik-sonuc
+      - name: Telegram (yalnız kırmızıda, tek mesaj)
+        if: steps.kontrol.outcome == 'failure'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram gizli anahtarları bu depoda yok; mesaj gönderilmedi (iş yine kırmızı)."
+            exit 0
+          fi
+          if [ ! -f canli-fiyat-telegram.txt ]; then
+            echo "Canlı fiyat nöbetçisi: betik hata verdi, kontrol yarım kaldı. ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > canli-fiyat-telegram.txt
+          fi
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text@canli-fiyat-telegram.txt" > /dev/null
+      - name: Kırmızıysa işi kırmızı bitir
+        if: steps.kontrol.outcome == 'failure'
+        run: |
+          echo "Canlı fiyat kontrolü kırmızı — ayrıntı yukarıdaki adımda."
+          exit 1
