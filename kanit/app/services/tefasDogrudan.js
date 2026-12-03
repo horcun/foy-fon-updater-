@@ -269,7 +269,11 @@ export async function fonGecmisi(kod, { baslangicMs = null, gerekenGun = null, n
     const veri = await sira(() => postJson(fetchFn, TEFAS_GECMIS_URL,
       { fonKodu: k, dil: 'TR', periyod: periyot },
       `https://www.tefas.gov.tr/tr/fon-detayli-analiz?fonKod=${k}`));
-    const daily = gecmisHaritasi(veri?.resultList);
+    let daily = gecmisHaritasi(veri?.resultList);
+    // TEFAS bu fonu HİÇ tanımıyorsa (boş liste — hata ya da 429 değil): kapanmış fon.
+    if (Object.keys(daily).length === 0 && Array.isArray(veri?.resultList) && veri.resultList.length === 0) {
+      daily = (await kapanmisFonGecmisi(k, fetchFn)) || {};
+    }
     const dolu = Object.keys(daily).length > 0;
     gecmisOnbellek.set(k, dolu ? { periyot, gun: bugun, daily, ts: nowMs }
                                : (e?.daily ? e : { periyot, gun: bugun, daily: null, ts: nowMs }));
@@ -277,6 +281,41 @@ export async function fonGecmisi(kod, { baslangicMs = null, gerekenGun = null, n
   })();
   gecmisOnbellek.set(k, { periyot, soz, ts: nowMs });
   return soz;
+}
+
+// ── Kapanmış fon: eski arşiv + cihazda kalıcı kopya ───────────────────────
+// Ölçüm (3 Ara 2026, claude/faz1-kanit): kapanan 15 fonun (HNC, GSO, ZCH…) geçmişini TEFAS
+// hiçbir uçta vermiyor. Elinde böyle fon olan kullanıcının fon grafiği boşalır, kapsam kuralı
+// yüzünden TOPLAM grafik gizlenirdi. Tuna 2 Ara 21:31Z kararı: TEFAS boş dönerse bu sürümde hâlâ
+// açık olan eski arşivden oku ve okunanı CİHAZDA KALICI sakla (kapanmış fonun geçmişi bir daha
+// değişmez) — arşiv kapandığında güncellemiş kullanıcıda fark 0 kalır.
+// Depo App.js'te AsyncStorage'a bağlanır (STORAGE_KEYS.kapanmisFonGecmisi); bağlanmazsa yalnız arşiv.
+let kaliciDepo = null;   // { oku: async () => { KOD: {gün: fiyat} } | null, yaz: async (obj) => void }
+export function kapanmisFonDeposunuBagla(d) { kaliciDepo = d || null; }
+export const ESKI_ARSIV_URL = (k) => `https://raw.githubusercontent.com/horcun/foy-fon-updater-/main/gecmis/${k}.json`;
+
+export async function kapanmisFonGecmisi(kod, fetchFn = fetch) {
+  let hepsi = null;
+  try { hepsi = kaliciDepo ? await kaliciDepo.oku() : null; } catch (_) { hepsi = null; }
+  const kayitli = hepsi && typeof hepsi === 'object' ? hepsi[kod] : null;
+  if (kayitli && Object.keys(kayitli).length > 0) return kayitli;
+  const c = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = c ? setTimeout(() => c.abort(), ZAMAN_ASIMI_MS) : null;
+  let daily = {};
+  try {
+    // ⚠️ Depo adının sonundaki tire kasıtlı (gerçek ad `foy-fon-updater-`).
+    const r = await fetchFn(`${ESKI_ARSIV_URL(kod)}?_=${Date.now()}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, ...(c ? { signal: c.signal } : {}),
+    });
+    const j = r && r.ok ? await r.json() : null;
+    for (const [g, v] of Object.entries(j?.daily && typeof j.daily === 'object' ? j.daily : {})) {
+      const f = Number(v);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(g) && f > 0 && isFinite(f)) daily[g] = f;
+    }
+  } catch (_) { daily = {}; } finally { if (t) clearTimeout(t); }
+  if (Object.keys(daily).length === 0) return null;
+  try { if (kaliciDepo) await kaliciDepo.yaz({ ...(hepsi && typeof hepsi === 'object' ? hepsi : {}), [kod]: daily }); } catch (_) { /* yazılamazsa bir dahaki sefer yine arşiv */ }
+  return daily;
 }
 
 // ── Eski arşivin başladığı gün (kırpma) ───────────────────────────────────
