@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 jobs:
-  h-meta:
+  a-liste:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: date -u && sha256sum kanit/app/services/prices.js && node kanit/h_meta.mjs && python3 kanit/d3_meta.py && python3 kanit/d2_ham.py
+      - run: date -u && sha256sum kanit/app/services/tefasDogrudan.js && node kanit/a_liste.mjs

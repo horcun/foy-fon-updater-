@@ -1,6 +1,6 @@
 // (a) Güncel fiyat + arama listesi: eski yol (Gist) ↔ yeni yol (telefon algoritması,
 // FÖY services/tefasDogrudan.js birebir kopyası). Salt okuma.
-import { gunlukFonListesi, tefasListe, trGunAnahtari, oncekiIsGunu, _listeOnbellegiSifirla } from './app/services/tefasDogrudan.js';
+import { gunlukFonListesi, tefasListe, trGunAnahtari, oncekiIsGunu, _listeOnbellegiSifirla, _istekAraliginiAyarla, _kuyruguSifirla } from './app/services/tefasDogrudan.js';
 const GIST = 'https://gist.githubusercontent.com/horcun/a507936dc7a68ae1f9e49c5e4c7e2190/raw/';
 const gist = async (f) => (await fetch(GIST + f + '?t=' + Date.now())).json();
 const t0 = Date.now();
@@ -10,7 +10,7 @@ console.log(`Gist: YAT ${gYat.length} · EMK ${gEmk.length} (okuma ${new Date().
 // Ağ sayacı (yeni yol): istek sayısı, bayt, süre
 let istek = 0, bayt = 0; const durum = [];
 const sayacli = async (u, o) => { istek++; const r = await fetch(u, o); const c = r.clone(); try { bayt += (await c.arrayBuffer()).byteLength; } catch {} durum.push(r.status); return r; };
-for (const [ad, onceki] of [['soğuk açılış (önceki liste yok)', null], ['sıcak (önceki liste = Gist)', { yat: gYat, emk: gEmk }]]) {
+for (const [ad, onceki] of [['soğuk açılış (önceki liste yok)', null]]) {
   istek = 0; bayt = 0; durum.length = 0; _listeOnbellegiSifirla();
   const t = Date.now();
   const yeni = await gunlukFonListesi({ nowMs: Date.now(), onceki, fetchFn: sayacli });
@@ -20,7 +20,8 @@ for (const [ad, onceki] of [['soğuk açılış (önceki liste yok)', null], ['s
   globalThis['yeni_' + (onceki ? 'sicak' : 'soguk')] = yeni;
 }
 
-// Sınıflandırma için tarihli TEFAS fiyatları (bugün + 4 iş günü geri)
+// Sınıflandırma için tarihli TEFAS fiyatları (bugün + 4 iş günü geri) — 429'a takılmamak için 15 sn arayla
+await new Promise((r) => setTimeout(r, 30000)); _kuyruguSifirla(); _istekAraliginiAyarla(15000);
 const bugun = trGunAnahtari(Date.now());
 const gunler = [bugun]; for (let i = 0; i < 4; i++) gunler.push(oncekiIsGunu(gunler[gunler.length - 1]));
 const tarihli = { YAT: {}, EMK: {} };
@@ -31,7 +32,7 @@ for (const tip of ['YAT', 'EMK']) for (const g of gunler) {
 }
 const gunu = (tip, kod, f) => Object.entries(tarihli[tip][kod] || {}).filter(([, v]) => Math.abs(v - f) < 1e-9).map(([g]) => g).sort().pop() || '?';
 
-for (const mod of ['soguk', 'sicak']) {
+for (const mod of ['soguk']) {
   const yeni = globalThis['yeni_' + mod]; if (!yeni) continue;
   for (const [tip, eski, yl] of [['YAT', gYat, yeni.yat], ['EMK', gEmk, yeni.emk || []]]) {
     const E = new Map(eski.map((s) => [s[0], s])), Y = new Map(yl.map((s) => [s[0], s]));
