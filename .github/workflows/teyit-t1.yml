@@ -1,0 +1,15 @@
+# Tuna bağımsız teyit T1 (3 Ara 2026) — SALT OKUMA. Yalnız claude/teyit-t1 dalında koşar.
+name: FÖY — teyit T1 koşul okuma (salt okuma)
+on:
+  push:
+    branches: ['claude/teyit-t1']
+    paths: ['.github/workflows/teyit-t1.yml', 'teyit/**']
+permissions:
+  contents: read
+jobs:
+  kosul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 teyit/kosul_oku.py
