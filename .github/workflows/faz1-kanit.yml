@@ -9,9 +9,9 @@ on:
 permissions:
   contents: read
 jobs:
-  y-lisans:
+  y-lisans2:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 kanit/y_lisans.py
+      - run: python3 kanit/y_lisans2.py
