@@ -59,3 +59,34 @@ for i in range(5):
     print("  ",{s:f"{(gg[s]['price']/bb[s]-1)*100:+.3f}% ({gg[s]['updatedAt']})" for s in bb}); time.sleep(5)
 
 print("== 6) Yahoo bu koşuda: istek",YH["n"],"hata (sıra, HTTP):",YH["hata"])
+
+print("== 7) GÜNLÜK DEĞİŞİM % karşılaştırması (Orçun ölçütü ≤0,10 puan) — TV yalnız test referansı")
+def bars(sym, rng="2d", iv="5m"):
+    a,d,ms=g(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={iv}&range={rng}")
+    r=d["chart"]["result"][0]; return r["timestamp"], r["indicators"]["quote"][0]["close"], r["meta"]
+def gece(ts,cl,mid):
+    v=[c for t,c in zip(ts,cl) if c and mid-600 <= t+300 <= mid+600]
+    if v: return st.median(v)
+    best=min((abs(t-mid),c) for t,c in zip(ts,cl) if c); return best[1]
+nowt=time.time(); d0=datetime.now(timezone.utc).replace(hour=21,minute=0,second=0,microsecond=0)
+mid=(d0.timestamp()-86400) if d0.timestamp()>nowt else d0.timestamp()
+print("  TR 00:00 =",datetime.fromtimestamp(mid,timezone.utc).isoformat())
+def tv(sym):
+    a,d,ms=g(f"https://scanner.tradingview.com/symbol?symbol={sym}&fields=close,change,change_abs,open,prev_close_price")
+    return d if a==200 else (a,str(d)[:120])
+try:
+    tsF,clF,mF=bars("USDTRY=X"); fx_mid=gece(tsF,clF,mid); fx_now=mF["regularMarketPrice"]
+    print(f"  USDTRY şimdi {fx_now} · TR00:00 {fx_mid:.4f} · Yahoo önceki kapanış {mF.get('chartPreviousClose')}")
+    for fut,sp,tvs in [("GC=F","XAU","OANDA:XAUUSD"),("SI=F","XAG","OANDA:XAGUSD"),("HG=F","HG","COMEX:HG1!")]:
+        ts,cl,m=bars(fut); f_mid=gece(ts,cl,mid); f_now=m["regularMarketPrice"]; f_prev=m.get("chartPreviousClose")
+        s_now=g(f"https://api.gold-api.com/price/{sp}")[1]["price"]; k_now=s_now/f_now
+        a_usd=(f_now/f_mid-1)*100; a_tl=(f_now*fx_now/(f_mid*fx_mid)-1)*100
+        b_usd=(s_now/(f_mid*k_now)-1)*100
+        b_lock={kl:(s_now/(f_mid*kl)-1)*100 for kl in ([0.99301,0.99322] if sp=="XAU" else [0.99713,0.99664] if sp=="XAG" else [0.98791,0.98880])}
+        t=tv(tvs)
+        print(f"  {sp}: vadeli şimdi {f_now} TR00:00 {f_mid:.3f} (Yahoo önceki kapanış {f_prev}) · spot {s_now:.3f} k {k_now:.5f}")
+        print(f"     (a) bugünkü yol USD {a_usd:+.3f}% · TL(gram) {a_tl:+.3f}% | (b) gold-api, k şimdi {b_usd:+.3f}% · k sabah kilitli {', '.join(f'{v:+.3f}%' for v in b_lock.values())} | vadeli önceki kapanışa göre {(f_now/f_prev-1)*100 if f_prev else float('nan'):+.3f}%")
+        print(f"     (c) TV {tvs}: {t}")
+    t=tv("FX_IDC:XAUTRYG"); print("  (c) TV FX_IDC:XAUTRYG (gram altın TL):",t)
+    t2=tv("FX_IDC:USDTRY"); print("  (c) TV FX_IDC:USDTRY:",t2)
+except Exception as e: print("  bölüm 7 hata:",repr(e)[:200])
