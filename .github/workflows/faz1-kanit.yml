@@ -9,11 +9,23 @@ on:
 permissions:
   contents: read
 jobs:
-  g2-kapanan:
+  d3-seans:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: date -u && python3 kanit/d3_meta.py && python3 kanit/d2_ham.py
+  d-bist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: date -u && python3 kanit/d_bist.py
+  a-liste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: sha256sum kanit/app/services/tefasDogrudan.js && node kanit/g_kapanan.mjs
+      - run: date -u && sha256sum kanit/app/services/*.js && node kanit/a_liste.mjs
