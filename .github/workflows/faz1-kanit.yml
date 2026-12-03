@@ -9,11 +9,9 @@ on:
 permissions:
   contents: read
 jobs:
-  a-liste:
+  y-aday:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: date -u && sha256sum kanit/app/services/tefasDogrudan.js && node kanit/a_liste.mjs
+      - run: python3 kanit/y_aday.py
