@@ -4,7 +4,7 @@ aksama var mı testini günde bir kere"; tasarım: kule ajanda/genel_mudur--canl
 Ne yapar: FÖY uygulamasının KENDİ fiyat uçlarını (FinansalOzgurluk services/prices.js,
 kapanisUzlasi.js, tefasDogrudan.js, fonListesi.js) temsilci sembollerle sorgular ve her biri için üç şeye bakar:
 fiyat geldi mi · fiyatın yaşı (seans açıkken <= 30 dk) · günlük değişim makul mü (|%| < 15).
-Yapay zekâ oturumu YOK, gizli anahtar gerekmez (Telegram hariç, yalnız kırmızıda). Hiçbir yere fiyat yazmaz.
+Yapay zekâ oturumu YOK, gizli anahtar gerekmez, Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
 
 Sınıflar: BIST (THYAO, ASELS) · ABD hisse+ETF (AAPL, VOO) · döviz (USDTRY, EURTRY) · altın/gümüş
 (GC=F, SI=F + gold-api XAU/XAG) · emtia (CL=F) · ALTINS1 (İş Yatırım) · kripto (Binance iki uç, BTC/ETH) ·
@@ -267,18 +267,6 @@ def ozet_kur(sonuclar, simdi_utc, tur):
     }
 
 
-def telegram_metni(ozet, kosu_url=""):
-    """Kırmızıda TEK mesaj: hangi varlık, ne zamandan beri (yaş açıklamada)."""
-    satirlar = ["Canlı fiyat nöbetçisi: " + str(len(ozet["kirmizilar"])) + " sorun (" + ozet["kule_satiri"].split(" ")[2] + " TSİ)"]
-    for s in ozet["kirmizilar"]:
-        satirlar.append(f"- {s['ad']}: {s['aciklama']}")
-    if ozet.get("belirsiz"):
-        satirlar.append("Denetlenemeyen: " + ", ".join(s["ad"] for s in ozet["belirsiz"]))
-    if kosu_url:
-        satirlar.append(kosu_url)
-    return "\n".join(satirlar)
-
-
 # ── Ağ (GitHub'da koşar) ──────────────────────────────────────────────────
 def getir(url, baslik=None, govde=None, yeniden=1):
     """(durum_kodu, gövde_metni) | (None, hata). Bir kez yeniden dener (5 sn sonra)."""
@@ -390,7 +378,6 @@ def kontrol_et(tur, simdi_utc):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--cikti", default="canli-fiyat-sonuc.json")
-    ap.add_argument("--telegram", default="canli-fiyat-telegram.txt", help="kırmızıda tek mesajın metni")
     ap.add_argument("--tur", choices=["hafta_ici", "cumartesi"])
     a = ap.parse_args(argv)
     simdi = datetime.now(timezone.utc)
@@ -399,12 +386,6 @@ def main(argv=None):
     ozet = ozet_kur(sonuclar, simdi, tur)
     with open(a.cikti, "w", encoding="utf-8") as f:
         json.dump(ozet, f, ensure_ascii=False, indent=2)
-    if ozet["durum"] == "kirmizi":
-        kosu = ""
-        if os.environ.get("GITHUB_RUN_ID"):
-            kosu = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-        with open(a.telegram, "w", encoding="utf-8") as f:
-            f.write(telegram_metni(ozet, kosu))
     for s in sonuclar:
         print(f"{'OK ' if s['durum'] == 'ok' else ('---' if s['durum'] == 'atla' else 'XXX')} {s['sinif']:6} {s['ad']}: {s['aciklama']}")
     print(ozet["kule_satiri"])

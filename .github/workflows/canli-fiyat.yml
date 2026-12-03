@@ -2,8 +2,8 @@ name: Canlı fiyat sağlık nöbetçisi
 
 # Günde bir kez FÖY'ün canlı fiyat uçlarına temsilci sembollerle bakar (canli_fiyat.py başlığı).
 # Hafta içi tam liste, Cumartesi yalnız kripto + fon. Yapay zekâ oturumu YOK; hiçbir yere fiyat yazmaz.
-# Yeşil: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalındaki son.json'a yazılır (kule oradan okur).
-# Kırmızı: tek Telegram mesajı (TELEGRAM_TOKEN + TELEGRAM_CHAT_ID varsa) + iş kırmızı biter.
+# Yeşil ya da kırmızı: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalındaki son.json'a yazılır (kule oradan okur).
+# Kırmızı: haber yalnız kuleye düşer (iş yeşil biter, GitHub e-postası gitmesin) (Orçun, 3 Ara: Telegram istemiyor, "Kuleden bakarım").
 # Kayıt: kule ajanda/genel_mudur--canli-fiyat-saglik-kontrolu (Orçun, 3 Ara 2026).
 on:
   schedule:
@@ -65,24 +65,6 @@ jobs:
           git commit -q -m "Canlı fiyat sonucu ${GITHUB_RUN_NUMBER}"
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git push -q --force origin saglik-sonuc
-      - name: Telegram (yalnız kırmızıda, tek mesaj)
+      - name: Sonuç özeti (kırmızı da yeşil iş bitirir, haber kuleye gider)
         if: steps.kontrol.outcome == 'failure'
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "Telegram gizli anahtarları bu depoda yok; mesaj gönderilmedi (iş yine kırmızı)."
-            exit 0
-          fi
-          if [ ! -f canli-fiyat-telegram.txt ]; then
-            echo "Canlı fiyat nöbetçisi: betik hata verdi, kontrol yarım kaldı. ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > canli-fiyat-telegram.txt
-          fi
-          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text@canli-fiyat-telegram.txt" > /dev/null
-      - name: Kırmızıysa işi kırmızı bitir
-        if: steps.kontrol.outcome == 'failure'
-        run: |
-          echo "Canlı fiyat kontrolü kırmızı — ayrıntı yukarıdaki adımda."
-          exit 1
+        run: echo "Canlı fiyat kontrolü kırmızı çıktı — ayrıntı 'Canlı fiyat kontrolü' adımında; kule satırı kırmızı gösterir."

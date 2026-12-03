@@ -141,10 +141,8 @@ class TurVeOzet(unittest.TestCase):
         kirmizi = cf.ozet_kur([cf.sonuc("BIST", "THYAO", "kirmizi", "fiyat gelmedi"), cf.sonuc("FON", "T", "atla", "429")], simdi, "hafta_ici")
         self.assertEqual(kirmizi["durum"], "kirmizi")
         self.assertTrue(kirmizi["kule_satiri"].startswith("Canlı fiyat ✗ 17:45"))
-        metin = cf.telegram_metni(kirmizi, "https://github.com/x/actions/runs/1")
-        self.assertIn("THYAO: fiyat gelmedi", metin)
-        self.assertIn("Denetlenemeyen: T", metin)
-        self.assertEqual(metin.count("\n- "), 1)
+        self.assertEqual(len(kirmizi["kirmizilar"]), 1)
+        self.assertEqual(len(kirmizi["belirsiz"]), 1)
 
     def test_sinif_ozeti(self):
         sonuclar = [cf.sonuc("BIST", "A", "ok", "x"), cf.sonuc("BIST", "B", "kirmizi", "y"), cf.sonuc("FON", "C", "atla", "429"),
