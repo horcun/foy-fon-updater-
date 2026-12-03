@@ -90,3 +90,13 @@ try:
     t=tv("FX_IDC:XAUTRYG"); print("  (c) TV FX_IDC:XAUTRYG (gram altın TL):",t)
     t2=tv("FX_IDC:USDTRY"); print("  (c) TV FX_IDC:USDTRY:",t2)
 except Exception as e: print("  bölüm 7 hata:",repr(e)[:200])
+
+print("== 8) Referans saati etkisi: aynı vadeli serisi, farklı gün başlangıçları ile değişim (TV farkının kaynağı)")
+try:
+    ts,cl,m=bars("GC=F"); f_now=m["regularMarketPrice"]; s_now=g("https://api.gold-api.com/price/XAU")[1]["price"]
+    for etiket,ofs in [("TR 00:00 (21:00Z, uygulama)",0),("22:00Z (NY 17:00, OANDA/TV gün başı)",3600),("23:00Z (CME yeniden açılış)",7200)]:
+        ref=gece(ts,cl,mid+ofs); print(f"  {etiket}: ref {ref:.3f} → vadeli değişim {(f_now/ref-1)*100:+.3f}%")
+    for sym in ["OANDA:XAUUSD","TVC:GOLD","FX_IDC:XAUUSD","OANDA:XAGUSD","TVC:SILVER","FX_IDC:XAUTRYG","FX_IDC:XAUTRY","OANDA:XAUTRY"]:
+        print(f"  TV {sym}: {tv(sym)}")
+    print(f"  (bilgi) gold-api XAU şimdi {s_now} · TV OANDA:XAUUSD close ile fark ölçümü yukarıdaki close'a göre")
+except Exception as e: print("  bölüm 8 hata:",repr(e)[:200])
