@@ -11,9 +11,9 @@ permissions:
 jobs:
   h-meta:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: date -u && sha256sum kanit/app/services/prices.js && node kanit/h_meta.mjs
+      - run: date -u && sha256sum kanit/app/services/prices.js && node kanit/h_meta.mjs && python3 kanit/d3_meta.py && python3 kanit/d2_ham.py
