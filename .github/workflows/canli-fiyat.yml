@@ -40,7 +40,21 @@ jobs:
         if: always()
         run: |
           set -e
-          [ -f canli-fiyat-sonuc.json ] || exit 0
+          # Her senaryoda kuleye bildirim (Orçun, 3 Ara): betik hiç sonuç yazamadan çöktüyse bile
+          # koşu numarası ve "nöbetçi hata verdi" damgası dosyaya düşer.
+          if [ ! -f canli-fiyat-sonuc.json ]; then
+            python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          z = datetime.now(timezone.utc)
+          tsi = z.hour * 60 + z.minute + 180
+          json.dump({"zaman": z.strftime("%Y-%m-%dT%H:%M:%SZ"), "tur": "hata", "durum": "hata",
+                     "kule_satiri": "Canlı fiyat ✗ %02d:%02d: nöbetçi hata verdi, kontrol yarım kaldı" % ((tsi // 60) % 24, tsi % 60),
+                     "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""), "kosu_kimligi": os.environ.get("GITHUB_RUN_ID", ""),
+                     "siniflar": {}, "kirmizilar": [], "belirsiz": [], "maddeler": []},
+                    open("canli-fiyat-sonuc.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          PY
+          fi
           T=$(mktemp -d)
           cp canli-fiyat-sonuc.json "$T/son.json"
           cd "$T"
@@ -61,7 +75,9 @@ jobs:
             echo "Telegram gizli anahtarları bu depoda yok; mesaj gönderilmedi (iş yine kırmızı)."
             exit 0
           fi
-          [ -f canli-fiyat-telegram.txt ] || exit 0
+          if [ ! -f canli-fiyat-telegram.txt ]; then
+            echo "Canlı fiyat nöbetçisi: betik hata verdi, kontrol yarım kaldı. ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > canli-fiyat-telegram.txt
+          fi
           curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text@canli-fiyat-telegram.txt" > /dev/null

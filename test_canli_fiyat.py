@@ -146,6 +146,14 @@ class TurVeOzet(unittest.TestCase):
         self.assertIn("Denetlenemeyen: T", metin)
         self.assertEqual(metin.count("\n- "), 1)
 
+    def test_sinif_ozeti(self):
+        sonuclar = [cf.sonuc("BIST", "A", "ok", "x"), cf.sonuc("BIST", "B", "kirmizi", "y"), cf.sonuc("FON", "C", "atla", "429"),
+                    cf.sonuc("KRIPTO", "D", "ok", "z"), cf.sonuc("DOVIZ", "E", "ok", "z")]
+        self.assertEqual(cf.sinif_ozeti(sonuclar), {"BIST": "✗", "Fon": "?", "Kripto": "✓", "Döviz": "✓"})
+        ozet = cf.ozet_kur(sonuclar, datetime(2026, 12, 3, 14, 45, tzinfo=timezone.utc), "hafta_ici")
+        self.assertEqual(ozet["siniflar"]["BIST"], "✗")
+        self.assertIn("kosu_no", ozet)
+
     def test_belirsiz_tek_basina_kirmizi_degil(self):
         simdi = datetime(2026, 12, 3, 14, 45, tzinfo=timezone.utc)
         self.assertEqual(cf.ozet_kur([cf.sonuc("FON", "T", "atla", "429")], simdi, "hafta_ici")["durum"], "yesil")

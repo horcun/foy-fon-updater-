@@ -224,6 +224,26 @@ def tur_belirle(simdi_utc):
     return "hafta_ici" if simdi_utc.weekday() < 5 else "cumartesi"
 
 
+SINIF_AD = {"BIST": "BIST", "ABD": "ABD", "DOVIZ": "Döviz", "ALTIN": "Altın", "GUMUS": "Gümüş",
+            "EMTIA": "Emtia", "KRIPTO": "Kripto", "FON": "Fon", "YEDEK": "Yedek"}
+
+
+def sinif_ozeti(sonuclar):
+    """Varlık türü başına tek işaret: ✓ hepsi tamam · ✗ en az biri kırmızı · ? yalnız denetlenemeyen."""
+    sira, ozet = [], {}
+    for s in sonuclar:
+        ad = SINIF_AD.get(s["sinif"], s["sinif"])
+        if ad not in ozet:
+            sira.append(ad)
+            ozet[ad] = "ok"
+        if s["durum"] == "kirmizi":
+            ozet[ad] = "kirmizi"
+        elif s["durum"] == "atla" and ozet[ad] == "ok":
+            ozet[ad] = "belirsiz"
+    isaret = {"ok": "✓", "kirmizi": "✗", "belirsiz": "?"}
+    return {ad: isaret[ozet[ad]] for ad in sira}
+
+
 def ozet_kur(sonuclar, simdi_utc, tur):
     """Tek özet: tur, zaman, durum, kırmızılar, kule satırı (TSİ saatiyle)."""
     kirmizi = [s for s in sonuclar if s["durum"] == "kirmizi"]
@@ -238,6 +258,9 @@ def ozet_kur(sonuclar, simdi_utc, tur):
         "tur": tur,
         "durum": "kirmizi" if kirmizi else "yesil",
         "kule_satiri": satir,
+        "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""),
+        "kosu_kimligi": os.environ.get("GITHUB_RUN_ID", ""),
+        "siniflar": sinif_ozeti(sonuclar),
         "kirmizilar": kirmizi,
         "belirsiz": atla,
         "maddeler": sonuclar,
