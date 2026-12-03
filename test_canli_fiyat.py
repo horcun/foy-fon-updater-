@@ -105,15 +105,15 @@ class DigerKaynaklar(unittest.TestCase):
     def test_gist(self):
         liste = [[f"K{i}", "Ad", 1.5] for i in range(300)]
         taze = datetime.fromtimestamp(SIMDI - 3 * 3600, timezone.utc).isoformat()
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, taze, SIMDI, False)["durum"], "ok")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, taze, SIMDI, 30)["durum"], "ok")
         eski = datetime.fromtimestamp(SIMDI - 40 * 3600, timezone.utc).isoformat()
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, eski, SIMDI, False)["durum"], "kirmizi")
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, eski, SIMDI, True)["durum"], "ok")   # hafta sonu eşiği 54 sa
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", [], taze, SIMDI, False)["durum"], "kirmizi")
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", None, taze, SIMDI, False)["durum"], "kirmizi")
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, None, SIMDI, False)["durum"], "kirmizi")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, eski, SIMDI, 30)["durum"], "kirmizi")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, eski, SIMDI, 54)["durum"], "ok")   # Cumartesi eşiği 54 sa
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", [], taze, SIMDI, 30)["durum"], "kirmizi")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", None, taze, SIMDI, 30)["durum"], "kirmizi")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", liste, None, SIMDI, 30)["durum"], "kirmizi")
         sifirli = [[f"K{i}", "Ad", 0] for i in range(300)]
-        self.assertEqual(cf.gist_degerlendir("FON", "Gist", sifirli, taze, SIMDI, False)["durum"], "kirmizi")
+        self.assertEqual(cf.gist_degerlendir("FON", "Gist", sifirli, taze, SIMDI, 30)["durum"], "kirmizi")
 
     def test_tefas(self):
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, [1] * 500)["durum"], "ok")
@@ -121,6 +121,60 @@ class DigerKaynaklar(unittest.TestCase):
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", None, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 429, None)["durum"], "atla")   # hız sınırı kırmızı sayılmaz
+
+
+class SabahKurallari(unittest.TestCase):
+    """11:15 TSİ (08:15Z) koşusu: ABD kapalı, TEFAS bugünkü liste henüz yoksa önceki gün, Gist eşiği güne göre."""
+
+    def test_dilim(self):
+        self.assertEqual(cf.kosu_dilimi(datetime(2026, 12, 4, 8, 15, tzinfo=timezone.utc)), "sabah")
+        self.assertEqual(cf.kosu_dilimi(datetime(2026, 12, 4, 14, 45, tzinfo=timezone.utc)), "aksam")
+        self.assertEqual(cf.kosu_dilimi(datetime(2026, 12, 4, 11, 59, tzinfo=timezone.utc)), "sabah")
+
+    def test_abd_sabah_kapali_kirmizi_degil(self):
+        # ABD seansı 08:15Z'de kapalı; son işlem 14 saat önce → yeşil, değişim makul
+        self.assertEqual(cf.yahoo_degerlendir("ABD", "AAPL", meta(yas=14 * 3600, acik=False), SIMDI)["durum"], "ok")
+
+    def test_gist_siniri(self):
+        d = lambda y, m, g, h: datetime(y, m, g, h, 15, tzinfo=timezone.utc)
+        self.assertEqual(cf.gist_siniri_saat(d(2026, 12, 3, 8)), 30)    # Perşembe sabah
+        self.assertEqual(cf.gist_siniri_saat(d(2026, 12, 7, 8)), 80)    # Pazartesi sabah: Cuma verisi normal
+        self.assertEqual(cf.gist_siniri_saat(d(2026, 12, 7, 14)), 30)   # Pazartesi akşam: güncelleme olmalı
+        self.assertEqual(cf.gist_siniri_saat(d(2026, 12, 5, 14)), 54)   # Cumartesi
+        self.assertEqual(cf.gist_siniri_saat(d(2026, 12, 5, 8)), 54)
+
+    def test_tefas_sabah_onceki_gun(self):
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, [], ("2026-12-02", [1] * 300))["durum"], "ok")
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, None, ("2026-12-02", [1] * 300))["durum"], "ok")
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, [], ("2026-12-02", []))["durum"], "kirmizi")
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, [], None)["durum"], "kirmizi")          # akşam: önceki gün kabul edilmez
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, [1] * 300, None)["durum"], "ok")
+        self.assertEqual(cf.tefas_degerlendir("FON", "T", 429, None, ("2026-12-02", [1] * 300))["durum"], "atla")
+
+
+class Defter(unittest.TestCase):
+    def ozet(self, kid, durum="yesil", dilim="sabah"):
+        return {"zaman": "2026-12-04T08:15:00Z", "kosu_no": "9", "kosu_kimligi": kid, "dilim": dilim, "tur": "hafta_ici", "durum": durum,
+                "kule_satiri": "Canlı fiyat ✓ 11:15", "siniflar": {"BIST": "✓"}, "kirmizilar": [{"ad": "A", "aciklama": "b", "ek": 1}] * 9}
+
+    def test_ekle_ve_sinirla(self):
+        d = []
+        for i in range(12):
+            d = cf.defter_ekle(d, self.ozet(str(i)))
+        self.assertEqual(len(d), 8)
+        self.assertEqual(d[-1]["kosu_kimligi"], "11")
+        self.assertEqual(len(d[-1]["kirmizilar"]), 6)
+        self.assertNotIn("ek", d[-1]["kirmizilar"][0])
+
+    def test_ayni_kosu_iki_kez_eklenmez(self):
+        d = cf.defter_ekle([], self.ozet("1"))
+        d = cf.defter_ekle(d, self.ozet("1", durum="kirmizi"))
+        self.assertEqual(len(d), 1)
+        self.assertEqual(d[0]["durum"], "kirmizi")
+
+    def test_bozuk_eski_defter(self):
+        self.assertEqual(len(cf.defter_ekle("bozuk", self.ozet("1"))), 1)
+        self.assertEqual(len(cf.defter_ekle([1, None, {"kosu_kimligi": "0"}], self.ozet("1"))), 2)
 
 
 class TurVeOzet(unittest.TestCase):

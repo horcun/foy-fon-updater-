@@ -4,6 +4,7 @@ aksama var mı testini günde bir kere"; tasarım: kule ajanda/genel_mudur--canl
 Ne yapar: FÖY uygulamasının KENDİ fiyat uçlarını (FinansalOzgurluk services/prices.js,
 kapanisUzlasi.js, tefasDogrudan.js, fonListesi.js) temsilci sembollerle sorgular ve her biri için üç şeye bakar:
 fiyat geldi mi · fiyatın yaşı (seans açıkken <= 30 dk) · günlük değişim makul mü (|%| < 15).
+Günde iki koşu (Orçun, 3 Ara: "günde 2 kez, ilk kontrol 11:15"): sabah 08:15Z (ABD kapalı beklenir; TEFAS bugünkü liste yoksa önceki gün kabul) ve akşam 14:45Z.
 Yapay zekâ oturumu YOK, gizli anahtar gerekmez, Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
 
 Sınıflar: BIST (THYAO, ASELS) · ABD hisse+ETF (AAPL, VOO) · döviz (USDTRY, EURTRY) · altın/gümüş
@@ -170,9 +171,24 @@ def ecb_degerlendir(sinif, ad, xml_metin, bugun):
     return sonuc(sinif, ad, "ok", f"{tarih} · USD {kurlar['USD']:g} TRY {kurlar['TRY']:g}")
 
 
-def gist_degerlendir(sinif, ad, kayitlar, guncelleme, simdi_sn, hafta_sonu_yakin):
-    """Gist foy-fonlar.json: [[KOD, Ad, fiyat]] dolu + güncelleme zamanı (updated_at). İş günü ≤ 30 sa;
-    Cumartesi/Pazartesi sabahı Cuma güncellemesi için ≤ 54 sa."""
+def kosu_dilimi(simdi_utc):
+    """Günde iki koşu: 08:15Z (11:15 TSİ) = sabah, 14:45Z (17:45 TSİ) = akşam. Geç kalan cron'da da saate göre ayrılır."""
+    return "sabah" if simdi_utc.hour < 12 else "aksam"
+
+
+def gist_siniri_saat(simdi_utc):
+    """Fon Gist'i hafta içi 07:10Z'de güncellenir (update.yml, Pzt–Cum). Eşik (saat):
+    Cumartesi 54 (Cuma verisi) · Pazartesi sabahı 80 (güncelleme henüz koşmamış olabilir, Cuma verisi normal) · diğer 30."""
+    gun, dilim = simdi_utc.weekday(), kosu_dilimi(simdi_utc)
+    if gun in (5, 6):
+        return 54
+    if gun == 0 and dilim == "sabah":
+        return 80
+    return 30
+
+
+def gist_degerlendir(sinif, ad, kayitlar, guncelleme, simdi_sn, sinir_saat):
+    """Gist foy-fonlar.json: [[KOD, Ad, fiyat]] dolu + güncelleme zamanı (updated_at); eşik gist_siniri_saat'ten."""
     if not isinstance(kayitlar, list) or len(kayitlar) < 100:
         return sonuc(sinif, ad, "kirmizi", f"fon listesi boş ya da kısa ({len(kayitlar) if isinstance(kayitlar, list) else 0})")
     gecerli = [f for f in kayitlar if isinstance(f, list) and len(f) >= 3 and isinstance(f[2], (int, float)) and f[2] > 0]
@@ -181,22 +197,26 @@ def gist_degerlendir(sinif, ad, kayitlar, guncelleme, simdi_sn, hafta_sonu_yakin
     t = zaman_oku(guncelleme)
     if t is None:
         return sonuc(sinif, ad, "kirmizi", "Gist güncelleme zamanı okunamadı")
-    sinir = (54 if hafta_sonu_yakin else 30) * 3600
+    sinir = sinir_saat * 3600
     yas = simdi_sn - t
     if yas > sinir:
         return sonuc(sinif, ad, "kirmizi", f"Gist {yas / 3600:.0f} saattir güncellenmedi")
     return sonuc(sinif, ad, "ok", f"{len(gecerli)} fon · Gist yaşı {yas / 3600:.1f} sa")
 
 
-def tefas_degerlendir(sinif, ad, durum_kodu, liste):
-    """TEFAS önceki iş günü YAT listesi: dolu olmalı. 429 = hız sınırı (kırmızı SAYILMAZ, belirsiz)."""
+def tefas_degerlendir(sinif, ad, durum_kodu, liste, onceki=None):
+    """TEFAS bugünkü (Cmt: Cuma) YAT listesi: dolu olmalı. 429 = hız sınırı (kırmızı SAYILMAZ, belirsiz).
+    `onceki` = (ad, liste) yalnız sabah koşusunda verilir: bugünkü liste sabah henüz yayınlanmamış olabilir; önceki iş günü
+    listesi doluysa yeşil (not düşülür), o da boşsa kırmızı."""
     if durum_kodu == 429:
         return sonuc(sinif, ad, "atla", "TEFAS hız sınırı (429); denetlenemedi")
+    if liste is not None and len(liste) >= 100:
+        return sonuc(sinif, ad, "ok", f"{len(liste)} fon fiyatı")
+    if onceki and onceki[1] is not None and len(onceki[1]) >= 100:
+        return sonuc(sinif, ad, "ok", f"bugünkü liste sabah henüz yok (beklenen); {onceki[0]} listesi tamam ({len(onceki[1])} fon)")
     if liste is None:
         return sonuc(sinif, ad, "kirmizi", "TEFAS yanıt vermedi")
-    if len(liste) < 100:
-        return sonuc(sinif, ad, "kirmizi", f"TEFAS listesi kısa ({len(liste)})")
-    return sonuc(sinif, ad, "ok", f"{len(liste)} fon fiyatı")
+    return sonuc(sinif, ad, "kirmizi", f"TEFAS listesi kısa ({len(liste)})")
 
 
 def zaman_oku(v):
@@ -225,7 +245,7 @@ def tur_belirle(simdi_utc):
 
 
 SINIF_AD = {"BIST": "BIST", "ABD": "ABD", "DOVIZ": "Döviz", "ALTIN": "Altın", "GUMUS": "Gümüş",
-            "EMTIA": "Emtia", "KRIPTO": "Kripto", "FON": "Fon", "YEDEK": "Yedek"}
+            "EMTIA": "Emtia", "KRIPTO": "Kripto", "FON": "Fon", "YEDEK": "Yedek", "NOBETCI": "Nöbetçi"}
 
 
 def sinif_ozeti(sonuclar):
@@ -256,6 +276,7 @@ def ozet_kur(sonuclar, simdi_utc, tur):
     return {
         "zaman": simdi_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tur": tur,
+        "dilim": kosu_dilimi(simdi_utc),
         "durum": "kirmizi" if kirmizi else "yesil",
         "kule_satiri": satir,
         "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""),
@@ -265,6 +286,19 @@ def ozet_kur(sonuclar, simdi_utc, tur):
         "belirsiz": atla,
         "maddeler": sonuclar,
     }
+
+
+def defter_ekle(eski, ozet, en_cok=8):
+    """Koşu defteri (`saglik-sonuc/sonuclar.json`): son `en_cok` koşunun kısa kaydı, en yenisi sonda. Aynı koşu kimliği
+    iki kez eklenmez (yeniden çalıştırma eskisinin yerini alır). Kule iki koşuyu (sabah + akşam) buradan gösterir."""
+    kayit = {k: ozet.get(k) for k in ("zaman", "kosu_no", "kosu_kimligi", "dilim", "tur", "durum", "kule_satiri", "siniflar")}
+    kayit["kirmizilar"] = [{"ad": x.get("ad"), "aciklama": x.get("aciklama")} for x in (ozet.get("kirmizilar") or [])[:6]]
+    liste = [x for x in (eski if isinstance(eski, list) else []) if isinstance(x, dict)]
+    kid = kayit.get("kosu_kimligi")
+    if kid:
+        liste = [x for x in liste if x.get("kosu_kimligi") != kid]
+    liste.append(kayit)
+    return liste[-en_cok:]
 
 
 # ── Ağ (GitHub'da koşar) ──────────────────────────────────────────────────
@@ -322,6 +356,22 @@ def binance_kontrol(sembol, simdi_ms):
     return sonuc("KRIPTO", f"{sembol} (Binance)", durum, aciklama)
 
 
+def tefas_liste(gun):
+    """TEFAS YAT listesi → (durum_kodu, resultList | None). Tek istek, yeniden deneme yok (hız sınırı)."""
+    govde = json.dumps({"dil": "TR", "fonTipi": "YAT", "fonKod": None, "fonGrup": None, "basTarih": gun.strftime("%Y%m%d"),
+                        "bitTarih": gun.strftime("%Y%m%d"), "fonTurAciklama": None, "fonTurKod": None, "fonUnvanTip": None,
+                        "kurucuKod": None, "sfonTurKod": None}).encode()
+    kod, metin = getir(TEFAS_LISTE, {"User-Agent": "Mozilla/5.0", "Content-Type": "application/json", "Accept": "application/json",
+                                     "Origin": "https://www.tefas.gov.tr", "Referer": "https://www.tefas.gov.tr/tr/fon-verileri?fundType=YAT"}, govde, yeniden=0)
+    liste = None
+    if kod == 200:
+        try:
+            liste = (json.loads(metin) or {}).get("resultList")
+        except ValueError:
+            liste = None
+    return kod, liste
+
+
 def kontrol_et(tur, simdi_utc):
     simdi_sn = simdi_utc.timestamp()
     sonuclar = []
@@ -346,8 +396,8 @@ def kontrol_et(tur, simdi_utc):
     kod, j, hata = json_getir("https://api.gold-api.com/price/BTC")
     sonuclar.append(gold_degerlendir("YEDEK", "gold-api BTC (yedek)", j, simdi_sn) if j is not None
                     else sonuc("YEDEK", "gold-api BTC (yedek)", "kirmizi", f"yanıt yok ({hata or kod})"))
-    # fon: Gist içeriği + güncelleme zamanı; hafta sonuna yakın (Cmt/Pzt) eşik gevşer
-    hafta_sonu_yakin = simdi_utc.weekday() in (0, 5, 6)
+    # fon: Gist içeriği + güncelleme zamanı; eşik güne ve koşu dilimine göre (gist_siniri_saat)
+    sinir_saat = gist_siniri_saat(simdi_utc)
     kod, gj, hata = json_getir(f"https://api.github.com/gists/{GIST_ID}", {"User-Agent": "foy-canli-fiyat", "Accept": "application/vnd.github+json"})
     if gj is None:
         sonuclar.append(sonuc("FON", "Gist foy-fonlar.json", "kirmizi", f"Gist okunamadı ({hata or kod})"))
@@ -357,21 +407,17 @@ def kontrol_et(tur, simdi_utc):
         if dosya.get("raw_url"):
             k2, kj, h2 = json_getir(dosya["raw_url"], {"User-Agent": "foy-canli-fiyat"})
             kayitlar = kj
-        sonuclar.append(gist_degerlendir("FON", "Gist foy-fonlar.json", kayitlar, gj.get("updated_at"), simdi_sn, hafta_sonu_yakin))
-    # TEFAS: önceki iş günü YAT listesi (uygulama bugünü bulamazsa önceki günü okur; yalnız bir istek, hız sınırına saygı)
+        sonuclar.append(gist_degerlendir("FON", "Gist foy-fonlar.json", kayitlar, gj.get("updated_at"), simdi_sn, sinir_saat))
+    # TEFAS: bugünkü YAT listesi (Cmt: Cuma); sabah koşusunda liste henüz yoksa önceki iş günü de kabul (yalnız bir ek istek)
     gun = onceki_is_gunu(simdi_utc.date() + timedelta(days=1)) if simdi_utc.weekday() < 5 else onceki_is_gunu(simdi_utc.date())
-    govde = json.dumps({"dil": "TR", "fonTipi": "YAT", "fonKod": None, "fonGrup": None, "basTarih": gun.strftime("%Y%m%d"),
-                        "bitTarih": gun.strftime("%Y%m%d"), "fonTurAciklama": None, "fonTurKod": None, "fonUnvanTip": None,
-                        "kurucuKod": None, "sfonTurKod": None}).encode()
-    kod, metin = getir(TEFAS_LISTE, {"User-Agent": "Mozilla/5.0", "Content-Type": "application/json", "Accept": "application/json",
-                                     "Origin": "https://www.tefas.gov.tr", "Referer": "https://www.tefas.gov.tr/tr/fon-verileri?fundType=YAT"}, govde, yeniden=0)
-    liste = None
-    if kod == 200:
-        try:
-            liste = (json.loads(metin) or {}).get("resultList")
-        except ValueError:
-            liste = None
-    sonuclar.append(tefas_degerlendir("FON", f"TEFAS {gun.isoformat()} listesi", kod, liste))
+    kod, liste = tefas_liste(gun)
+    onceki = None
+    if kosu_dilimi(simdi_utc) == "sabah" and kod != 429 and (liste is None or len(liste) < 100):
+        time.sleep(2)   # TEFAS hız sınırına saygı
+        og = onceki_is_gunu(gun)
+        k2, l2 = tefas_liste(og)
+        onceki = (og.isoformat(), l2)
+    sonuclar.append(tefas_degerlendir("FON", f"TEFAS {gun.isoformat()} listesi", kod, liste, onceki))
     return sonuclar
 
 
@@ -379,13 +425,26 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--cikti", default="canli-fiyat-sonuc.json")
     ap.add_argument("--tur", choices=["hafta_ici", "cumartesi"])
+    ap.add_argument("--defter-eski", default="", help="önceki sonuclar.json (varsa)")
+    ap.add_argument("--defter", default="sonuclar.json", help="koşu defteri çıktısı")
     a = ap.parse_args(argv)
     simdi = datetime.now(timezone.utc)
     tur = a.tur or tur_belirle(simdi)
-    sonuclar = kontrol_et(tur, simdi)
+    try:
+        sonuclar = kontrol_et(tur, simdi)
+    except Exception as e:  # noqa: BLE001 — beklenmeyen hata da kuleye "hata verdi" olarak düşer, sessiz kalmaz
+        sonuclar = [sonuc("NOBETCI", "nöbetçi", "kirmizi", f"nöbetçi hata verdi: {type(e).__name__}: {e}")]
     ozet = ozet_kur(sonuclar, simdi, tur)
     with open(a.cikti, "w", encoding="utf-8") as f:
         json.dump(ozet, f, ensure_ascii=False, indent=2)
+    eski = []
+    if a.defter_eski:
+        try:
+            eski = json.load(open(a.defter_eski, encoding="utf-8"))
+        except (OSError, ValueError):
+            eski = []
+    with open(a.defter, "w", encoding="utf-8") as f:
+        json.dump(defter_ekle(eski, ozet), f, ensure_ascii=False, indent=2)
     for s in sonuclar:
         print(f"{'OK ' if s['durum'] == 'ok' else ('---' if s['durum'] == 'atla' else 'XXX')} {s['sinif']:6} {s['ad']}: {s['aciklama']}")
     print(ozet["kule_satiri"])
