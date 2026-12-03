@@ -1,13 +1,15 @@
 name: Canlı fiyat sağlık nöbetçisi
 
-# Günde bir kez FÖY'ün canlı fiyat uçlarına temsilci sembollerle bakar (canli_fiyat.py başlığı).
-# Hafta içi tam liste, Cumartesi yalnız kripto + fon. Yapay zekâ oturumu YOK; hiçbir yere fiyat yazmaz.
-# Yeşil ya da kırmızı: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalındaki son.json'a yazılır (kule oradan okur).
-# Kırmızı: haber yalnız kuleye düşer (iş yeşil biter, GitHub e-postası gitmesin) (Orçun, 3 Ara: Telegram istemiyor, "Kuleden bakarım").
-# Kayıt: kule ajanda/genel_mudur--canli-fiyat-saglik-kontrolu (Orçun, 3 Ara 2026).
+# Günde iki kez FÖY'ün canlı fiyat uçlarına temsilci sembollerle bakar (canli_fiyat.py başlığı):
+# 11:15 TSİ (sabah; ABD kapalı, TEFAS bugünkü liste yoksa önceki gün kabul) ve 17:45 TSİ (akşam).
+# Hafta içi tam liste, Cumartesi yalnız kripto + fon. Yapay zekâ oturumu YOK, ücretsiz dakika (açık depo); hiçbir yere fiyat yazmaz.
+# Yeşil ya da kırmızı: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalına yazılır: son.json (bu koşu) ve sonuclar.json (son 8 koşu;
+# kule iki koşuyu oradan gösterir). Kırmızı: haber yalnız kuleye düşer (iş yeşil biter, GitHub e-postası gitmesin).
+# Kayıt: kule ajanda/genel_mudur--canli-fiyat-saglik-kontrolu (Orçun, 3 Ara 2026: "günde 2 kez, ilk kontrol 11:15").
 on:
   schedule:
-    - cron: '45 14 * * 1-6'      # 17:45 TSİ · Pzt–Cmt (Pazar yok)
+    - cron: '15 8 * * 1-6'       # 11:15 TSİ · Pzt–Cmt (Pazar yok)
+    - cron: '45 14 * * 1-6'      # 17:45 TSİ · Pzt–Cmt
   workflow_dispatch:
   # claude/** dalında betik değişince: testler + gerçek uç denemesi (doğrulama koşusu).
   push:
@@ -15,7 +17,7 @@ on:
     paths: ['canli_fiyat.py', 'test_canli_fiyat.py', '.github/workflows/canli-fiyat.yml']
 
 permissions:
-  contents: write            # yalnız `saglik-sonuc` dalına sonuç JSON'u için
+  contents: write            # yalnız `saglik-sonuc` dalına sonuç JSON'ları için
 
 concurrency:
   group: canli-fiyat
@@ -32,36 +34,46 @@ jobs:
           python-version: '3.11'
       - name: Kurallar (ağsız test)
         run: python -m unittest test_canli_fiyat -v
+      - name: Önceki koşu defteri
+        run: |
+          git fetch -q origin saglik-sonuc 2>/dev/null && git show FETCH_HEAD:sonuclar.json > sonuclar-eski.json 2>/dev/null || echo "[]" > sonuclar-eski.json
       - name: Canlı fiyat kontrolü
         id: kontrol
         continue-on-error: true
-        run: python canli_fiyat.py --cikti canli-fiyat-sonuc.json
+        run: python canli_fiyat.py --cikti canli-fiyat-sonuc.json --defter-eski sonuclar-eski.json --defter sonuclar.json
       - name: Sonucu saglik-sonuc dalına yaz
         if: always()
         run: |
           set -e
           # Her senaryoda kuleye bildirim (Orçun, 3 Ara): betik hiç sonuç yazamadan çöktüyse bile
-          # koşu numarası ve "nöbetçi hata verdi" damgası dosyaya düşer.
-          if [ ! -f canli-fiyat-sonuc.json ]; then
+          # koşu numarası ve "nöbetçi hata verdi" damgası hem son.json'a hem deftere düşer.
+          if [ ! -f canli-fiyat-sonuc.json ] || [ ! -f sonuclar.json ]; then
             python3 - <<'PY'
           import json, os
           from datetime import datetime, timezone
+          import canli_fiyat as cf
           z = datetime.now(timezone.utc)
           tsi = z.hour * 60 + z.minute + 180
-          json.dump({"zaman": z.strftime("%Y-%m-%dT%H:%M:%SZ"), "tur": "hata", "durum": "hata",
-                     "kule_satiri": "Canlı fiyat ✗ %02d:%02d: nöbetçi hata verdi, kontrol yarım kaldı" % ((tsi // 60) % 24, tsi % 60),
-                     "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""), "kosu_kimligi": os.environ.get("GITHUB_RUN_ID", ""),
-                     "siniflar": {}, "kirmizilar": [], "belirsiz": [], "maddeler": []},
-                    open("canli-fiyat-sonuc.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          ozet = {"zaman": z.strftime("%Y-%m-%dT%H:%M:%SZ"), "tur": "hata", "dilim": cf.kosu_dilimi(z), "durum": "hata",
+                  "kule_satiri": "Canlı fiyat ✗ %02d:%02d: nöbetçi hata verdi, kontrol yarım kaldı" % ((tsi // 60) % 24, tsi % 60),
+                  "kosu_no": os.environ.get("GITHUB_RUN_NUMBER", ""), "kosu_kimligi": os.environ.get("GITHUB_RUN_ID", ""),
+                  "siniflar": {}, "kirmizilar": [], "belirsiz": [], "maddeler": []}
+          try:
+              eski = json.load(open("sonuclar-eski.json", encoding="utf-8"))
+          except (OSError, ValueError):
+              eski = []
+          json.dump(ozet, open("canli-fiyat-sonuc.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+          json.dump(cf.defter_ekle(eski, ozet), open("sonuclar.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
           PY
           fi
           T=$(mktemp -d)
           cp canli-fiyat-sonuc.json "$T/son.json"
+          cp sonuclar.json "$T/sonuclar.json"
           cd "$T"
           git init -q -b saglik-sonuc
           git config user.name "foy-canli-fiyat"
           git config user.email "canli-fiyat@users.noreply.github.com"
-          git add son.json
+          git add son.json sonuclar.json
           git commit -q -m "Canlı fiyat sonucu ${GITHUB_RUN_NUMBER}"
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git push -q --force origin saglik-sonuc
