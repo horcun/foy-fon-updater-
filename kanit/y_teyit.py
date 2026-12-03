@@ -1,0 +1,54 @@
+"""T2 teyit: ikinci ölçüm turu (salt okuma). Fark/gecikme/hata, k kararlılığı, kapalı piyasa/hafta sonu, ECB doğrudan. 3 Ara 2026."""
+import json,time,statistics as st,urllib.request,urllib.error,re
+from datetime import datetime,timezone
+H={"User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+def g(u,raw=False):
+    t=time.time()
+    try: r=urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=15); b=r.read(); return r.status,(b if raw else json.loads(b)),(time.time()-t)*1000
+    except urllib.error.HTTPError as e: return e.code,e.read()[:300],(time.time()-t)*1000
+    except Exception as e: return 0,str(e)[:200],(time.time()-t)*1000
+now=datetime.now(timezone.utc); print("saat",now.isoformat())
+def ymeta(s):
+    st_,d,ms=g(f"https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1d&range=1d")
+    m=d["chart"]["result"][0]["meta"]; return m["regularMarketPrice"],datetime.fromtimestamp(m["regularMarketTime"],timezone.utc).strftime('%H:%M:%SZ')
+print("== 1) Metal: k = spot/vadeli, 5 tur x 60 sn")
+P={"GC=F":"XAU","SI=F":"XAG","PL=F":"XPT","PA=F":"XPD","HG=F":"HG"}
+ks={p:[] for p in P}; lat=[]; hata=0
+for tur in range(5):
+    for f,s in P.items():
+        a,b,ms=g(f"https://api.gold-api.com/price/{s}"); lat.append(ms)
+        if a!=200: hata+=1; continue
+        y,yt=ymeta(f); k=b["price"]/y; ks[f].append(k)
+        if tur in (0,4): print(f"  t{tur} {s}: spot {b['price']:.4f} ({b.get('updatedAt')}) · vadeli {y} ({yt}) · k {k:.5f}")
+    if tur<4: time.sleep(60)
+for f in P: print(f"  {P[f]} k ort {st.mean(ks[f]):.5f} oynaklık(maks-min) {(max(ks[f])-min(ks[f]))*100:.3f} puan")
+print(f"  gold-api gecikme ms: medyan {st.median(lat):.0f} p95 {sorted(lat)[int(len(lat)*.95)-1]:.0f} maks {max(lat):.0f} · hata {hata}/{len(lat)}")
+print("== 2) gold-api tazelik: aynı sembolü 10 kez 3 sn arayla — updatedAt ilerliyor mu")
+u=[]
+for i in range(10): u.append(g("https://api.gold-api.com/price/XAU")[1].get("updatedAt")); time.sleep(3)
+print("  ",u)
+print("== 3) gold-api kapalı piyasa / hafta sonu: geçmiş ucu anahtarsız açık mı")
+for url in ["https://api.gold-api.com/history?symbol=XAU&startTimestamp=1795996800&endTimestamp=1796083200&groupBy=hour",
+            "https://api.gold-api.com/history/XAU?start=2026-11-28&end=2026-11-29",
+            "https://api.gold-api.com/ohlc/XAU?date=2026-11-28",
+            "https://api.gold-api.com/price/XAU/20261128"]:
+    a,b,ms=g(url); print("  ",url.split('.com')[1][:60],a,str(b)[:250])
+print("  bilinmeyen sembol:",g("https://api.gold-api.com/price/XXX")[:2])
+print("== 4) ECB doğrudan (resmî XML) + Frankfurter-ECB hafta sonu/tatil tarihi")
+a,b,ms=g("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",raw=True)
+if a==200:
+    x=b.decode(); tarih=re.search(r"time='([\d-]+)'",x).group(1); r=dict(re.findall(r"currency='(\w+)' rate='([\d.]+)'",x))
+    usdtry=float(r['TRY'])/float(r['USD']); y,_=ymeta("USDTRY=X")
+    print(f"  ECB XML {a} {ms:.0f} ms {len(b)} bayt · tarih {tarih} · USD/TRY {usdtry:.4f} · Yahoo {y} · fark {(usdtry/y-1)*100:+.3f}%")
+    for c in ["EUR","GBP","CHF","JPY","CNY","AUD","CAD","DKK","NOK","SEK"]:
+        e=usdtry*float(r['USD'])/float(r[c]) if c!='EUR' else float(r['TRY']); yy,_=ymeta(f"{c}TRY=X"); print(f"    {c}/TRY ECB {e:.4f} · Yahoo {yy} · fark {(e/yy-1)*100:+.3f}%")
+    for c,peg in [("AED",3.6725),("SAR",3.75),("QAR",3.64)]:
+        yy,_=ymeta(f"{c}TRY=X"); print(f"    {c}/TRY sabit {usdtry/peg:.4f} · Yahoo {yy} · fark {(usdtry/peg/yy-1)*100:+.3f}%")
+else: print("  ECB XML",a,b)
+for d in ["2026-11-28","2026-11-29","2026-11-30","2025-12-25","2025-12-26","2026-01-01"]:
+    a,b,ms=g(f"https://api.frankfurter.dev/v2/providers/ecb/rates?base=USD&quotes=TRY&date={d}"); print(f"  Frankfurter-ECB istek {d} → {a} {b}")
+print("== 5) Kripto: gold-api BTC/ETH vs Binance, 5 örnek")
+for i in range(5):
+    bb={s:float(g(f'https://data-api.binance.vision/api/v3/ticker/price?symbol={s}USDT')[1]['price']) for s in ['BTC','ETH']}
+    gg={s:g(f'https://api.gold-api.com/price/{s}')[1] for s in ['BTC','ETH']}
+    print("  ",{s:f"{(gg[s]['price']/bb[s]-1)*100:+.3f}% ({gg[s]['updatedAt']})" for s in bb}); time.sleep(5)
