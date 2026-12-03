@@ -8,9 +8,14 @@ def g(u,raw=False):
     except urllib.error.HTTPError as e: return e.code,e.read()[:300],(time.time()-t)*1000
     except Exception as e: return 0,str(e)[:200],(time.time()-t)*1000
 now=datetime.now(timezone.utc); print("saat",now.isoformat())
+YH={"n":0,"hata":[]}
 def ymeta(s):
-    st_,d,ms=g(f"https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1d&range=1d")
-    m=d["chart"]["result"][0]["meta"]; return m["regularMarketPrice"],datetime.fromtimestamp(m["regularMarketTime"],timezone.utc).strftime('%H:%M:%SZ')
+    for dene in range(3):
+        st_,d,ms=g(f"https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1d&range=1d"); YH["n"]+=1
+        try:
+            m=d["chart"]["result"][0]["meta"]; return m["regularMarketPrice"],datetime.fromtimestamp(m["regularMarketTime"],timezone.utc).strftime('%H:%M:%SZ')
+        except Exception: YH["hata"].append((YH["n"],st_)); time.sleep(5)
+    return float('nan'),'-' 
 print("== 1) Metal: k = spot/vadeli, 5 tur x 60 sn")
 P={"GC=F":"XAU","SI=F":"XAG","PL=F":"XPT","PA=F":"XPD","HG=F":"HG"}
 ks={p:[] for p in P}; lat=[]; hata=0
@@ -52,3 +57,5 @@ for i in range(5):
     bb={s:float(g(f'https://data-api.binance.vision/api/v3/ticker/price?symbol={s}USDT')[1]['price']) for s in ['BTC','ETH']}
     gg={s:g(f'https://api.gold-api.com/price/{s}')[1] for s in ['BTC','ETH']}
     print("  ",{s:f"{(gg[s]['price']/bb[s]-1)*100:+.3f}% ({gg[s]['updatedAt']})" for s in bb}); time.sleep(5)
+
+print("== 6) Yahoo bu koşuda: istek",YH["n"],"hata (sıra, HTTP):",YH["hata"])
