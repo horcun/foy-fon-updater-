@@ -9,23 +9,11 @@ on:
 permissions:
   contents: read
 jobs:
-  d3-seans:
+  h-meta:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: date -u && python3 kanit/d3_meta.py && python3 kanit/d2_ham.py
-  d-bist:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: date -u && python3 kanit/d_bist.py
-  a-liste:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: date -u && sha256sum kanit/app/services/*.js && node kanit/a_liste.mjs
+      - run: date -u && sha256sum kanit/app/services/prices.js && node kanit/h_meta.mjs
