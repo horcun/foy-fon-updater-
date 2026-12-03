@@ -1,0 +1,17 @@
+# BIST kapanış zamanı ölçümü (3 Ara 2026, Mergen). SALT OKUMA: hiçbir yere yazmaz.
+name: FÖY — BIST kapanış ölçümü (salt okuma)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/faz1-kanit']
+    paths: ['.github/workflows/bist-son.yml', 'kanit3/**']
+permissions:
+  contents: read
+jobs:
+  bist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kanit3/bist_son.py
+        env: { SURE_SN: '1500' }
