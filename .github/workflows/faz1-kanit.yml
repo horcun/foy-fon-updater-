@@ -9,9 +9,9 @@ on:
 permissions:
   contents: read
 jobs:
-  d-bist:
+  d2-ham:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: date -u && python3 kanit/d_bist.py
+      - run: date -u && python3 kanit/d2_ham.py
