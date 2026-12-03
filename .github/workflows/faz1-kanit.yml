@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 jobs:
-  d2-ham:
+  g2-kapanan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: date -u && python3 kanit/d2_ham.py
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sha256sum kanit/app/services/tefasDogrudan.js && node kanit/g_kapanan.mjs
