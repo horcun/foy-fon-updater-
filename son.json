@@ -1,0 +1,48 @@
+{
+  "zaman": "2026-12-05T22:01:32Z",
+  "tur": "cumartesi",
+  "dilim": "aksam",
+  "durum": "yesil",
+  "kule_satiri": "Canlı fiyat ✓ 01:01",
+  "kosu_no": "16",
+  "kosu_kimligi": "47574474460",
+  "siniflar": {
+    "Kripto": "✓",
+    "Yedek": "✓",
+    "Fon": "✓"
+  },
+  "kirmizilar": [],
+  "belirsiz": [],
+  "maddeler": [
+    {
+      "sinif": "KRIPTO",
+      "ad": "BTCUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "KRIPTO",
+      "ad": "ETHUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "YEDEK",
+      "ad": "gold-api BTC (yedek)",
+      "durum": "ok",
+      "aciklama": "43553.5 · yaş 14 sn"
+    },
+    {
+      "sinif": "FON",
+      "ad": "Gist foy-fonlar.json",
+      "durum": "ok",
+      "aciklama": "1984 fon · Gist yaşı 30.2 sa"
+    },
+    {
+      "sinif": "FON",
+      "ad": "TEFAS 2026-12-04 listesi",
+      "durum": "ok",
+      "aciklama": "2013 fon fiyatı"
+    }
+  ]
+}
