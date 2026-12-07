@@ -6,10 +6,8 @@ name: Canlı fiyat sağlık nöbetçisi
 # Yeşil ya da kırmızı: Orçun'a mesaj yok; sonuç `saglik-sonuc` dalına yazılır: son.json (bu koşu) ve sonuclar.json (son 8 koşu;
 # kule iki koşuyu oradan gösterir). Kırmızı: haber yalnız kuleye düşer (iş yeşil biter, GitHub e-postası gitmesin).
 # Kayıt: kule ajanda/genel_mudur--canli-fiyat-saglik-kontrolu (Orçun, 3 Ara 2026: "günde 2 kez, ilk kontrol 11:15").
+# Tetik: Tuna'nın zamanlanmış görevi (08:46Z/14:46Z, kule nöbetçi izleme); GitHub schedule 7 Ara kaldırıldı (çift koşu).
 on:
-  schedule:
-    - cron: '15 8 * * 1-6'       # 11:15 TSİ · Pzt–Cmt (Pazar yok)
-    - cron: '45 14 * * 1-6'      # 17:45 TSİ · Pzt–Cmt
   workflow_dispatch:
   # claude/** dalında betik değişince: testler + gerçek uç denemesi (doğrulama koşusu).
   push:
