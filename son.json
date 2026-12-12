@@ -1,0 +1,55 @@
+{
+  "zaman": "2026-12-12T08:46:51Z",
+  "tur": "cumartesi",
+  "dilim": "sabah",
+  "durum": "kirmizi",
+  "kule_satiri": "Canlı fiyat ✗ 11:46: TEFAS 2026-12-11 listesi TEFAS yanıt vermedi",
+  "kosu_no": "29",
+  "kosu_kimligi": "48954076472",
+  "siniflar": {
+    "Kripto": "✓",
+    "Yedek": "✓",
+    "Fon": "✗"
+  },
+  "kirmizilar": [
+    {
+      "sinif": "FON",
+      "ad": "TEFAS 2026-12-11 listesi",
+      "durum": "kirmizi",
+      "aciklama": "TEFAS yanıt vermedi"
+    }
+  ],
+  "belirsiz": [],
+  "maddeler": [
+    {
+      "sinif": "KRIPTO",
+      "ad": "BTCUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "KRIPTO",
+      "ad": "ETHUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "YEDEK",
+      "ad": "gold-api BTC (yedek)",
+      "durum": "ok",
+      "aciklama": "47460.4 · yaş 0 sn"
+    },
+    {
+      "sinif": "FON",
+      "ad": "Gist foy-fonlar.json",
+      "durum": "ok",
+      "aciklama": "1983 fon · Gist yaşı 8.4 sa"
+    },
+    {
+      "sinif": "FON",
+      "ad": "TEFAS 2026-12-11 listesi",
+      "durum": "kirmizi",
+      "aciklama": "TEFAS yanıt vermedi"
+    }
+  ]
+}

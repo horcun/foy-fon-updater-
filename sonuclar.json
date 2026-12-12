@@ -1,0 +1,204 @@
+[
+  {
+    "zaman": "2026-12-09T08:46:56Z",
+    "kosu_no": "22",
+    "kosu_kimligi": "48264121252",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 11:46",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-09T14:46:52Z",
+    "kosu_no": "23",
+    "kosu_kimligi": "48328023755",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:46",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-10T08:46:48Z",
+    "kosu_no": "24",
+    "kosu_kimligi": "48507839055",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:46: Altın spot (gold-api) fiyat 1.8 sa eski; Gümüş spot (gold-api) fiyat 1.8 sa eski; ALTINS1 (İş Yatırım) yanıt yok (TimeoutError: The read operation timed out); gold-api BTC (yedek) fiyat 1.8 sa eski",
+    "siniflar": {
+      "BIST": "✗",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✗",
+      "Gümüş": "✗",
+      "Emtia": "✓",
+      "Yedek": "✗",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": [
+      {
+        "ad": "Altın spot (gold-api)",
+        "aciklama": "fiyat 1.8 sa eski"
+      },
+      {
+        "ad": "Gümüş spot (gold-api)",
+        "aciklama": "fiyat 1.8 sa eski"
+      },
+      {
+        "ad": "ALTINS1 (İş Yatırım)",
+        "aciklama": "yanıt yok (TimeoutError: The read operation timed out)"
+      },
+      {
+        "ad": "gold-api BTC (yedek)",
+        "aciklama": "fiyat 1.8 sa eski"
+      }
+    ]
+  },
+  {
+    "zaman": "2026-12-10T09:53:24Z",
+    "kosu_no": "25",
+    "kosu_kimligi": "48519208092",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 12:53: Altın spot (gold-api) yanıt yok (HTTP 404); Gümüş spot (gold-api) yanıt yok (HTTP 404); gold-api BTC (yedek) yanıt yok (HTTP 404)",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✗",
+      "Gümüş": "✗",
+      "Emtia": "✓",
+      "Yedek": "✗",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": [
+      {
+        "ad": "Altın spot (gold-api)",
+        "aciklama": "yanıt yok (HTTP 404)"
+      },
+      {
+        "ad": "Gümüş spot (gold-api)",
+        "aciklama": "yanıt yok (HTTP 404)"
+      },
+      {
+        "ad": "gold-api BTC (yedek)",
+        "aciklama": "yanıt yok (HTTP 404)"
+      }
+    ]
+  },
+  {
+    "zaman": "2026-12-10T14:47:08Z",
+    "kosu_no": "26",
+    "kosu_kimligi": "48572006191",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:47",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-11T08:46:51Z",
+    "kosu_no": "27",
+    "kosu_kimligi": "48747891475",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:46: Gist foy-fonlar.json Gist okunamadı (HTTP 403)",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✗"
+    },
+    "kirmizilar": [
+      {
+        "ad": "Gist foy-fonlar.json",
+        "aciklama": "Gist okunamadı (HTTP 403)"
+      }
+    ]
+  },
+  {
+    "zaman": "2026-12-11T14:46:46Z",
+    "kosu_no": "28",
+    "kosu_kimligi": "48806017129",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:46",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-12T08:46:51Z",
+    "kosu_no": "29",
+    "kosu_kimligi": "48954076472",
+    "dilim": "sabah",
+    "tur": "cumartesi",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:46: TEFAS 2026-12-11 listesi TEFAS yanıt vermedi",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✗"
+    },
+    "kirmizilar": [
+      {
+        "ad": "TEFAS 2026-12-11 listesi",
+        "aciklama": "TEFAS yanıt vermedi"
+      }
+    ]
+  }
+]
