@@ -7,7 +7,7 @@ on:
     - cron: '10 7 * * 1-5'
   workflow_dispatch:
   # claude/** dalında betik değişince gerçek veriyle KURU koşu (Gist'e ve
-  # arşive yazmaz; yalnız sayıları raporlar).
+  # arşive yazmaz; yalnız sayıları raporlar). Dalda GIST_TOKEN yok (Y1).
   push:
     branches: ['claude/**']
     paths: ['update_fon.py', 'test_update_fon.py', '.github/workflows/update.yml']
@@ -28,6 +28,14 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    # Y1 sır kilidi (17 Ara 2026, belge: FinansalOzgurluk belgeler/denetim/
+    # guvenlik-2026-12-17.md). GIST_TOKEN 'uretim' Environment'ında durur;
+    # o ortamın dağıtım kuralı "yalnız main". Dalda (claude/**) ortam yok →
+    # jeton BOŞ → betik kuru/okuma modunda koşar. Dal bu satırı değiştirse de
+    # sır gelmez: sır depo düzeyinde değil, yalnız main'e açık ortamda.
+    # repository_dispatch, schedule ve workflow_dispatch varsayılan dalda
+    # (main) koştuğundan sırrı almaya devam eder.
+    environment: ${{ github.ref == 'refs/heads/main' && 'uretim' || '' }}
     steps:
       - name: Repo'yu çek
         uses: actions/checkout@v4

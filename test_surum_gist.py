@@ -38,5 +38,24 @@ class Degistir(unittest.TestCase):
             g.degistir('{"minimum_version_android": "1.7.0", "x": {"minimum_version_android": "1.0.0"}}', "1.7.1")
 
 
+
+class Basliklar(unittest.TestCase):
+    """Y1: dalda jeton boş gelir; okuma jetonsuz, yazma jetonsuz reddedilir."""
+    def test_jetonsuz_okuma_yetkisiz(self):
+        b = g.basliklar("GET", "")
+        self.assertNotIn("Authorization", b)
+
+    def test_jetonlu_okuma(self):
+        self.assertEqual(g.basliklar("GET", "x")["Authorization"], "Bearer x")
+
+    def test_jetonsuz_yazma_reddedilir(self):
+        with self.assertRaises(RuntimeError):
+            g.basliklar("PATCH", "", True)
+
+    def test_jetonlu_yazma_govde_basligi(self):
+        b = g.basliklar("PATCH", "x", True)
+        self.assertEqual(b["Content-Type"], "application/json")
+        self.assertEqual(b["Authorization"], "Bearer x")
+
 if __name__ == "__main__":
     unittest.main()

@@ -50,16 +50,29 @@ def degistir(icerik, yeni):
     return sonuc, eski
 
 
+def basliklar(yontem, jeton, govde_var=False):
+    """İstek başlıkları. Saf: ağ yok.
+
+    Y1 (17 Ara 2026): GIST_TOKEN yalnız main'deki koşuda dolu (GitHub
+    Environment 'uretim'). claude/** dalındaki kuru koşuda jeton BOŞ gelir;
+    Gist herkese açık olduğundan okuma jetonsuz yapılır. Yazma jetonsuz
+    denenmez — açık hata verilir."""
+    if yontem != "GET" and not jeton:
+        raise RuntimeError("GIST_TOKEN yok: yazma yalnız main'de (uretim) yapılır")
+    b = {"Accept": "application/vnd.github+json",
+         "X-GitHub-Api-Version": "2022-11-28"}
+    if jeton:
+        b["Authorization"] = f"Bearer {jeton}"
+    if govde_var:
+        b["Content-Type"] = "application/json"
+    return b
+
+
 def istek(yontem, govde=None):
     req = urllib.request.Request(
         f"https://api.github.com/gists/{GIST_ID}",
         data=json.dumps(govde).encode("utf-8") if govde is not None else None,
-        headers={
-            "Authorization": f"Bearer {os.environ['GIST_TOKEN']}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            **({"Content-Type": "application/json"} if govde is not None else {}),
-        },
+        headers=basliklar(yontem, os.environ.get("GIST_TOKEN", ""), govde is not None),
         method=yontem,
     )
     with urllib.request.urlopen(req, timeout=20) as r:
