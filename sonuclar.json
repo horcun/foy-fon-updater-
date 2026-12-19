@@ -1,0 +1,157 @@
+[
+  {
+    "zaman": "2026-12-17T08:46:59Z",
+    "kosu_no": "42",
+    "kosu_kimligi": "50013494485",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 11:46",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-17T14:47:22Z",
+    "kosu_no": "43",
+    "kosu_kimligi": "50079863826",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:47",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-18T05:30:04Z",
+    "kosu_no": "44",
+    "kosu_kimligi": "50232628637",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 08:30",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-18T08:47:05Z",
+    "kosu_no": "45",
+    "kosu_kimligi": "50259887443",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 11:47",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-18T14:47:03Z",
+    "kosu_no": "46",
+    "kosu_kimligi": "50318984053",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:47",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-19T08:48:09Z",
+    "kosu_no": "47",
+    "kosu_kimligi": "50467121459",
+    "dilim": "sabah",
+    "tur": "cumartesi",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:48: Gist foy-fonlar.json Gist okunamadı (HTTP 403)",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✗"
+    },
+    "kirmizilar": [
+      {
+        "ad": "Gist foy-fonlar.json",
+        "aciklama": "Gist okunamadı (HTTP 403)"
+      }
+    ]
+  },
+  {
+    "zaman": "2026-12-19T13:15:25Z",
+    "kosu_no": "48",
+    "kosu_kimligi": "50491854686",
+    "dilim": "aksam",
+    "tur": "cumartesi",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 16:15",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2026-12-19T14:47:03Z",
+    "kosu_no": "49",
+    "kosu_kimligi": "50500796026",
+    "dilim": "aksam",
+    "tur": "cumartesi",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:47",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": []
+  }
+]
