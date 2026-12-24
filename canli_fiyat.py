@@ -4,6 +4,8 @@ aksama var mı testini günde bir kere"; tasarım: kule ajanda/genel_mudur--canl
 Ne yapar: FÖY uygulamasının KENDİ fiyat uçlarını (FinansalOzgurluk services/prices.js,
 kapanisUzlasi.js, tefasDogrudan.js, fonListesi.js) temsilci sembollerle sorgular ve her biri için üç şeye bakar:
 fiyat geldi mi · fiyatın yaşı (seans açıkken <= 30 dk) · günlük değişim makul mü (|%| < 15).
+ABD için ayrıca (24 Ara 2026): günlük değişim GÖSTERİLEBİLİR mi — uygulamanın önceki kapanış yolu taklit
+edilir, günü takvimdeki beklenen seans mı bakılır; 1.8.3 ve PR #928 ayrı yazılır, gizliyse kırmızı.
 Günde iki koşu (Orçun, 3 Ara: "günde 2 kez, ilk kontrol 11:15"): sabah 08:15Z (ABD kapalı beklenir; TEFAS bugünkü liste yoksa önceki gün kabul) ve akşam 14:45Z.
 Yapay zekâ oturumu YOK, gizli anahtar gerekmez, Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
 
@@ -46,6 +48,17 @@ YAHOO = [   # (sınıf, sembol, ad)
 ]
 GOLD_API = [("ALTIN", "XAU", "Altın spot (gold-api)"), ("GUMUS", "XAG", "Gümüş spot (gold-api)")]
 BINANCE = ["https://api.binance.com", "https://data-api.binance.vision"]
+
+# ABD "günlük değişim gösterilebilir mi" (Orçun 24 Ara: "en ufak aksama … direkt abone kaybına yol açar").
+ABD_DEGISIM = [("AAPL", "AAPL"), ("VOO", "VOO (ETF)"), ("META", "META"), ("GOOG", "GOOG")]
+# Uygulamanın takvimi: FinansalOzgurluk services/marketPolicy.js US_EQUITY_HOLIDAYS ile BİREBİR (yıl yoksa "bilinmiyor").
+# Uygulamada ABD hissesi için ERKEN KAPANIŞ tablosu YOK (seans 09:30–16:00 ET sayılır) → burada da yok.
+ABD_TATIL = {
+    2026: {"2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
+           "2026-09-07", "2026-11-26", "2026-12-25"},
+    2027: {"2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05",
+           "2027-09-06", "2027-11-25", "2027-12-24"},
+}
 
 
 # ── Saf kurallar (ağsız, test edilir) ─────────────────────────────────────
@@ -301,6 +314,181 @@ def defter_ekle(eski, ozet, en_cok=8):
     return liste[-en_cok:]
 
 
+# ── ABD günlük değişim: uygulamanın önceki kapanış yolunun taklidi (ağsız, test edilir) ─────────
+# Kaynak: FinansalOzgurluk services/marketPolicy.js (usEquityStatus, oncekiIslemGunu, sonTamamlananSeans) ve
+# services/prices.js (findPrevSessionClose, metaKapanisiyla, fetchStockPrice YHisse dalı). Uygulama günlük
+# değişimi YALNIZ önceki kapanışın günü takvimdeki beklenen seansa eşitse gösterir; değilse gizler (17 Tem kuralı).
+# 23 Ara 2026 arızası: Yahoo 1d barında 22 Ara `close: null` → önceki kapanış 21 Ara → değişim gizli.
+def _ikinci_pazar_gibi(yil, ay, n):
+    say = 0
+    for g in range(1, 32):
+        try:
+            d = datetime(yil, ay, g, tzinfo=timezone.utc)
+        except ValueError:
+            break
+        if d.weekday() == 6:
+            say += 1
+            if say == n:
+                return g
+    return None
+
+
+def abd_yaz_saati(ms):
+    """Mart'ın 2. Pazar'ı 07:00Z → Kasım'ın 1. Pazar'ı 06:00Z (marketPolicy isUsDST)."""
+    yil = datetime.fromtimestamp(ms / 1000, timezone.utc).year
+    bas = datetime(yil, 3, _ikinci_pazar_gibi(yil, 3, 2), 7, tzinfo=timezone.utc).timestamp() * 1000
+    bit = datetime(yil, 11, _ikinci_pazar_gibi(yil, 11, 1), 6, tzinfo=timezone.utc).timestamp() * 1000
+    return bas <= ms < bit
+
+
+def duvar(ms, ofset_saat):
+    d = datetime.fromtimestamp(ms / 1000, timezone.utc) + timedelta(hours=ofset_saat)
+    return {"yil": d.year, "hg": (d.weekday() + 1) % 7, "dk": d.hour * 60 + d.minute, "gun": d.strftime("%Y-%m-%d")}
+
+
+def et(ms):
+    return duvar(ms, -4 if abd_yaz_saati(ms) else -5)
+
+
+def abd_seans(ms):
+    """(seans, seans_gunu): 'kapali' | 'bilinmiyor' | 'oncesi' | 'canli' | 'sonrasi' (marketPolicy usEquityStatus)."""
+    e, tr = et(ms), duvar(ms, 3)
+    if e["hg"] in (0, 6):
+        return "kapali", e["gun"]
+    tatil = ABD_TATIL.get(e["yil"])
+    if tatil is None:
+        return "bilinmiyor", e["gun"]
+    if e["gun"] in tatil:
+        return "kapali", e["gun"]
+    if e["dk"] < 570:
+        return "oncesi", e["gun"]
+    if e["dk"] < 960:
+        return "canli", e["gun"]
+    kapanis_ms = ms - (e["dk"] - 960) * 60000
+    return ("sonrasi" if duvar(kapanis_ms, 3)["gun"] == tr["gun"] else "oncesi"), e["gun"]
+
+
+def abd_onceki_islem_gunu(gun):
+    """Verilen günden önceki ilk ABD işlem günü; takvim bilinmiyorsa None (marketPolicy oncekiIslemGunu)."""
+    try:
+        d = datetime.strptime(gun, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+    for _ in range(15):
+        d -= timedelta(days=1)
+        if d.weekday() >= 5:
+            continue
+        tatil = ABD_TATIL.get(d.year)
+        if tatil is None:
+            return None
+        if d.isoformat() in tatil:
+            continue
+        return d.isoformat()
+    return None
+
+
+def abd_beklenen(ms):
+    """(uygulamanın piyasa durumu 'pre'|'open'|'after'|'closed', beklenen önceki kapanış günü, son_gun sınırı)."""
+    seans, gun = abd_seans(ms)
+    durum = {"oncesi": "pre", "canli": "open", "bilinmiyor": "open", "sonrasi": "after"}.get(seans, "closed")
+    kapali = durum in ("pre", "closed")
+    onceki = None if seans == "bilinmiyor" else abd_onceki_islem_gunu(gun)
+    son_gun = None
+    if kapali:   # sonTamamlananSeans: kapanış sonrası TR gecesinde bugünün seansı tamamlanmıştır
+        son_gun = gun if (seans == "oncesi" and et(ms)["dk"] >= 960) else onceki
+    return durum, (son_gun if kapali else onceki), son_gun
+
+
+def bar_onceki(res, ms, son_gun=None):
+    """findPrevSessionClose: bugünden (ya da son_gun'den) yeni barı ve boş barı atla → (kapanış, gün, önceki, önceki gün)."""
+    res = res if isinstance(res, dict) else {}
+    ts = res.get("timestamp") or []
+    cl = (((res.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+    bugun = et(ms)["gun"]
+    bulunan = []
+    for i in range(min(len(ts), len(cl)) - 1, -1, -1):
+        if len(bulunan) >= 2:
+            break
+        g = et(ts[i] * 1000)["gun"]
+        if (g > son_gun) if son_gun else (g >= bugun):
+            continue
+        c = cl[i]
+        if not isinstance(c, (int, float)) or isinstance(c, bool) or c <= 0:
+            continue
+        if bulunan and bulunan[0][1] == g:
+            continue
+        bulunan.append((round(c, 4), g))
+    if not bulunan:
+        return None, None, None, None
+    o = bulunan[1] if len(bulunan) > 1 else (None, None)
+    return bulunan[0][0], bulunan[0][1], o[0], o[1]
+
+
+def meta_kapanisiyla(res, ms, f, son_gun=None):
+    """metaKapanisiyla: kapalı piyasada meta fiyatı, bulunan bardan yeni ve 16:00 ET sonrası ise o günün kapanışıdır."""
+    meta = (res or {}).get("meta") or {}
+    fiyat, t = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    if not isinstance(fiyat, (int, float)) or fiyat <= 0 or not isinstance(t, (int, float)) or t <= 0:
+        return f
+    p, bugun = et(t * 1000), et(ms)["gun"]
+    if (p["gun"] > son_gun) if son_gun else (p["gun"] >= bugun):
+        return f
+    if f[1] and p["gun"] <= f[1]:
+        return f
+    if p["dk"] < 960:
+        return f
+    return round(fiyat, 4), p["gun"], f[0], f[1]
+
+
+def abd_onceki_kapanis(gunluk, saatlik, ms, yeni):
+    """Uygulamanın fetchStockPrice önceki kapanışı → (kapanış, gün). yeni=False: 1.8.3 (saatlik yalnız hiç bar yoksa);
+    yeni=True: PR #928 (bar beklenenden eskiyse de saatlik; yalnız beklenen günü verirse alınır).
+    `saatlik` None ise o yol cevapsız sayılır."""
+    durum, beklenen, son_gun = abd_beklenen(ms)
+    kapali = durum in ("pre", "closed")
+    f = bar_onceki(gunluk, ms, son_gun)
+    if kapali:
+        f = meta_kapanisiyla(gunluk, ms, f, son_gun)
+    prev, gun = f[0], f[1]
+    eski_bar = bool(prev and gun and beklenen and gun < beklenen)
+    if not prev or (yeni and eski_bar):
+        if saatlik is not None:
+            s = bar_onceki(saatlik, ms, son_gun)
+            if not prev:
+                prev, gun = s[0], s[1]
+            elif s[0] and s[1] == beklenen:
+                prev, gun = s[0], s[1]
+    return prev, gun
+
+
+def saatlik_gerekir(gunluk, ms):
+    """Eski ya da yeni yol saatliğe gider mi (gereksiz istek atmamak için)."""
+    durum, beklenen, son_gun = abd_beklenen(ms)
+    f = bar_onceki(gunluk, ms, son_gun)
+    if durum in ("pre", "closed"):
+        f = meta_kapanisiyla(gunluk, ms, f, son_gun)
+    return (not f[0]) or bool(f[1] and beklenen and f[1] < beklenen)
+
+
+def abd_degisim_degerlendir(ad, gunluk, saatlik, ms):
+    """Günlük değişim (kapalıyken: son seansın değişimi) gösterilebilir mi — 1.8.3 ve #928 ayrı ayrı.
+    İkisinden biri gizliyse kırmızı: kullanıcıların çoğu 1.8.3'te, düzeltme de gizliyorsa sorun büyük."""
+    durum, beklenen, _ = abd_beklenen(ms)
+    if beklenen is None:
+        return sonuc("ABD", f"{ad} günlük değişim", "atla", "takvim bilinmiyor (uygulama da gizler); denetlenemedi")
+    if not isinstance(gunluk, dict):
+        return sonuc("ABD", f"{ad} günlük değişim", "kirmizi", "günlük değişim gizli: Yahoo günlük cevabı yok")
+    sonuclar = {}
+    for etiket, yeni in (("1.8.3", False), ("#928", True)):
+        prev, gun = abd_onceki_kapanis(gunluk, saatlik, ms, yeni)
+        sonuclar[etiket] = (prev, gun, bool(prev) and gun == beklenen)
+    parca = [f"{e}: {'görünür' if g else 'GİZLİ'} (önceki {d or 'yok'})" for e, (_, d, g) in sonuclar.items()]
+    metin = f"beklenen {beklenen}, piyasa {durum} · " + " · ".join(parca)
+    if all(g for _, _, g in sonuclar.values()):
+        return sonuc("ABD", f"{ad} günlük değişim", "ok", metin)
+    return sonuc("ABD", f"{ad} günlük değişim", "kirmizi", "günlük değişim gizli: " + metin)
+
+
 # ── Ağ (GitHub'da koşar) ──────────────────────────────────────────────────
 def getir(url, baslik=None, govde=None, yeniden=1):
     """(durum_kodu, gövde_metni) | (None, hata). Bir kez yeniden dener (5 sn sonra)."""
@@ -338,6 +526,19 @@ def yahoo_kontrol(sinif, sembol, ad, simdi_sn):
         return sonuc(sinif, ad, "kirmizi", f"yanıt yok ({hata or kod})")
     res = (((j.get("chart") or {}).get("result")) or [None])[0]
     return yahoo_degerlendir(sinif, ad, (res or {}).get("meta"), simdi_sn)
+
+
+def abd_degisim_kontrol(sembol, ad, simdi_sn):
+    """Uygulamanın uçları: 1d/10d (her zaman) + 1h/5d (yalnız eski ya da yeni yol isterse)."""
+    ms = simdi_sn * 1000
+    ua = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    _, j, _ = json_getir(f"https://query1.finance.yahoo.com/v8/finance/chart/{sembol}?interval=1d&range=10d&_={int(ms)}", ua)
+    gunluk = ((((j or {}).get("chart") or {}).get("result")) or [None])[0] if isinstance(j, dict) else None
+    saatlik = None
+    if isinstance(gunluk, dict) and saatlik_gerekir(gunluk, ms):
+        _, j2, _ = json_getir(f"https://query1.finance.yahoo.com/v8/finance/chart/{sembol}?interval=1h&range=5d&_={int(ms)}", ua)
+        saatlik = ((((j2 or {}).get("chart") or {}).get("result")) or [None])[0] if isinstance(j2, dict) else None
+    return abd_degisim_degerlendir(ad, gunluk, saatlik, ms)
 
 
 def binance_kontrol(sembol, simdi_ms):
@@ -379,6 +580,8 @@ def kontrol_et(tur, simdi_utc):
     if hafta_ici:
         for sinif, sembol, ad in YAHOO:
             sonuclar.append(yahoo_kontrol(sinif, sembol, ad, simdi_sn))
+        for sembol, ad in ABD_DEGISIM:
+            sonuclar.append(abd_degisim_kontrol(sembol, ad, simdi_sn))
         for sinif, sembol, ad in GOLD_API:
             kod, j, hata = json_getir(f"https://api.gold-api.com/price/{sembol}")
             sonuclar.append(gold_degerlendir(sinif, ad, j, simdi_sn) if j is not None else sonuc(sinif, ad, "kirmizi", f"yanıt yok ({hata or kod})"))
