@@ -216,5 +216,104 @@ class TurVeOzet(unittest.TestCase):
         self.assertNotIn("_=", kaynak)   # CLAUDE.md §4: Binance'e _=${Date.now()} YASAK (-1104)
 
 
+# ── ABD günlük değişim gösterilebilir mi (24 Ara 2026) ─────────────────────────────────────────
+def _et_ms(gun, saat, dk=0):
+    return int(datetime(2026, 12, gun, saat + 5, dk, tzinfo=timezone.utc).timestamp() * 1000)   # Aralık: ET = UTC−5
+
+
+def _gunluk(barlar, meta_fiyat=None, meta_gun=None):
+    """barlar: [(gün, kapanış|None)] → bar zamanı o gün 09:30 ET (Yahoo 1d barı gibi)."""
+    ts = [_et_ms(g, 9, 30) // 1000 for g, _ in barlar]
+    res = {"meta": {}, "timestamp": ts, "indicators": {"quote": [{"close": [c for _, c in barlar]}]}}
+    if meta_fiyat is not None:
+        res["meta"] = {"regularMarketPrice": meta_fiyat, "regularMarketTime": _et_ms(meta_gun, 16) // 1000}
+    return res
+
+
+def _saatlik(gun_kapanis):
+    ts, cl = [], []
+    for g, c in gun_kapanis:
+        for s in range(9, 16):
+            ts.append(_et_ms(g, s, 30) // 1000)
+            cl.append(c)
+    return {"meta": {}, "timestamp": ts, "indicators": {"quote": [{"close": cl}]}}
+
+
+class AbdGunlukDegisim(unittest.TestCase):
+    def test_takvim_uygulamayla_ayni(self):
+        self.assertIn("2026-12-25", cf.ABD_TATIL[2026])
+        self.assertIn("2027-03-26", cf.ABD_TATIL[2027])
+        self.assertEqual(len(cf.ABD_TATIL[2026]), 10)
+        self.assertEqual(len(cf.ABD_TATIL[2027]), 10)
+        self.assertEqual(cf.abd_onceki_islem_gunu("2026-12-28"), "2026-12-24")   # 25 tatil, hafta sonu atlanır
+        self.assertEqual(cf.abd_onceki_islem_gunu("2026-01-02"), "2025-12-31") if 2025 in cf.ABD_TATIL else \
+            self.assertIsNone(cf.abd_onceki_islem_gunu("2026-01-02"))   # 2025 takvimi uygulamada yok → bilinmiyor
+
+    def test_seans_ve_beklenen(self):
+        self.assertEqual(cf.abd_beklenen(_et_ms(23, 10, 44))[:2], ("open", "2026-12-22"))
+        self.assertEqual(cf.abd_beklenen(_et_ms(24, 0, 16))[:2], ("pre", "2026-12-23"))
+        # Kışın 16:00 ET kapanışı TR'de 00:00 (ertesi gün) → kapanış sonrası "after", uygulama hâlâ 22'yi bekler
+        self.assertEqual(cf.abd_beklenen(_et_ms(23, 16, 30))[:2], ("after", "2026-12-22"))
+        # Yazın 16:00 EDT = 23:00 TR → TR gece yarısını geçince "pre" ve son seans BUGÜN (sonTamamlananSeans)
+        yaz = int(datetime(2026, 7, 8, 21, 30, tzinfo=timezone.utc).timestamp() * 1000)   # 17:30 EDT, 00:30 TR
+        self.assertEqual(cf.abd_beklenen(yaz)[:2], ("pre", "2026-07-08"))
+        self.assertEqual(cf.abd_seans(_et_ms(23, 15, 0))[0], "canli")
+        self.assertEqual(cf.abd_beklenen(_et_ms(25, 12))[:2], ("closed", "2026-12-24"))   # Noel
+        self.assertEqual(cf.abd_beklenen(_et_ms(28, 10))[:2], ("open", "2026-12-24"))
+
+    def test_yaz_saati(self):
+        yaz = int(datetime(2026, 7, 1, 14, 0, tzinfo=timezone.utc).timestamp() * 1000)    # 10:00 EDT
+        self.assertEqual(cf.et(yaz)["dk"], 600)
+        kis = int(datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc).timestamp() * 1000)   # 10:00 EST
+        self.assertEqual(cf.et(kis)["dk"], 600)
+
+    def test_23ara_arizasi_eski_gizli_yeni_gorunur(self):
+        g = _gunluk([(18, 700), (21, 720), (22, None), (23, 735)])
+        s = _saatlik([(21, 720), (22, 732.19), (23, 735)])
+        r = cf.abd_degisim_degerlendir("META", g, s, _et_ms(23, 10, 44))
+        self.assertEqual(r["durum"], "kirmizi")
+        self.assertTrue(r["aciklama"].startswith("günlük değişim gizli"))
+        self.assertIn("1.8.3: GİZLİ (önceki 2026-12-21)", r["aciklama"])
+        self.assertIn("#928: görünür (önceki 2026-12-22)", r["aciklama"])
+
+    def test_saatlik_de_eksikse_ikisi_gizli(self):
+        g = _gunluk([(21, 720), (22, None), (23, 735)])
+        s = _saatlik([(21, 720)])
+        r = cf.abd_degisim_degerlendir("GOOG", g, s, _et_ms(23, 10, 44))
+        self.assertIn("#928: GİZLİ", r["aciklama"])
+
+    def test_dolu_bar_yesil_ve_saatlik_gerekmez(self):
+        g = _gunluk([(21, 720), (22, 730), (23, 735)])
+        self.assertFalse(cf.saatlik_gerekir(g, _et_ms(23, 10, 44)))
+        r = cf.abd_degisim_degerlendir("AAPL", g, None, _et_ms(23, 10, 44))
+        self.assertEqual(r["durum"], "ok")
+        self.assertIn("1.8.3: görünür (önceki 2026-12-22)", r["aciklama"])
+
+    def test_seans_oncesi_meta_yolu_bos_bari_kapatir(self):
+        # 24 Ara 00:16 ET: 23 Ara barı boş ama meta 23 Ara 16:00 ET fiyatını taşıyor → ikisi de görünür
+        g = _gunluk([(21, 720), (22, 730), (23, None)], meta_fiyat=731.0, meta_gun=23)
+        self.assertFalse(cf.saatlik_gerekir(g, _et_ms(24, 0, 16)))
+        r = cf.abd_degisim_degerlendir("META", g, None, _et_ms(24, 0, 16))
+        self.assertEqual(r["durum"], "ok", r["aciklama"])
+
+    def test_bugunun_bari_onceki_sayilmaz(self):
+        g = _gunluk([(22, 730), (23, 735)])
+        self.assertEqual(cf.bar_onceki(g, _et_ms(23, 11))[:2], (730, "2026-12-22"))
+
+    def test_cevap_yoksa_kirmizi_takvim_yoksa_atla(self):
+        self.assertEqual(cf.abd_degisim_degerlendir("VOO (ETF)", None, None, _et_ms(23, 11))["durum"], "kirmizi")
+        ms = int(datetime(2030, 3, 5, 15, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        self.assertEqual(cf.abd_degisim_degerlendir("AAPL", {}, None, ms)["durum"], "atla")
+
+    def test_kule_satirinda_gizli_yazar(self):
+        g = _gunluk([(21, 720), (22, None), (23, 735)])
+        r = cf.abd_degisim_degerlendir("META", g, _saatlik([(21, 720)]), _et_ms(23, 10, 44))
+        ozet = cf.ozet_kur([r], datetime(2026, 12, 23, 15, 44, tzinfo=timezone.utc), "hafta_ici")
+        self.assertIn("günlük değişim gizli", ozet["kule_satiri"])
+
+    def test_semboller(self):
+        self.assertEqual([s for s, _ in cf.ABD_DEGISIM], ["AAPL", "VOO", "META", "GOOG"])
+
+
 if __name__ == "__main__":
     unittest.main()
