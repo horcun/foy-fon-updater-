@@ -1,6 +1,12 @@
 """canli_fiyat.py kural testleri — ağsız (python -m unittest test_canli_fiyat)."""
+import contextlib
+import io
+import json
 import unittest
+import urllib.error
 from datetime import date, datetime, timezone
+from email.message import Message
+from unittest import mock
 
 import canli_fiyat as cf
 
@@ -121,6 +127,67 @@ class DigerKaynaklar(unittest.TestCase):
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", None, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 429, None)["durum"], "atla")   # hız sınırı kırmızı sayılmaz
+
+
+class GistOkuma(unittest.TestCase):
+    """30 Ara 2026: kimliksiz istek paylaşılan IP'de 403 aldı → anahtar, raw yedek, teşhis satırı."""
+    LISTE = [[f"K{i}", "Ad", 1.5] for i in range(300)]
+
+    def kos(self, yanitlar, token="gizli-anahtar"):
+        istekler = []
+
+        def sahte(istek, timeout=None):
+            istekler.append(istek)
+            kod, govde, basliklar = yanitlar[istek.full_url]
+            h = Message()
+            for k, v in basliklar.items():
+                h[k] = v
+            if kod != 200:
+                raise urllib.error.HTTPError(istek.full_url, kod, "hata", h, io.BytesIO(govde.encode()))
+            r = mock.MagicMock(status=200, headers=h)
+            r.read.return_value = govde.encode()
+            r.__enter__.return_value = r
+            return r
+
+        cikti = io.StringIO()
+        with mock.patch.object(cf.urllib.request, "urlopen", sahte), mock.patch.object(cf.time, "sleep"), \
+                mock.patch.dict(cf.os.environ, {"GITHUB_TOKEN": token}), contextlib.redirect_stdout(cikti):
+            s = cf.gist_kontrol(SIMDI, 30)
+        return s, istekler, cikti.getvalue()
+
+    API = cf.GIST_API + cf.GIST_ID
+    SINIR = {"X-RateLimit-Limit": "60", "X-RateLimit-Remaining": "0"}
+
+    def test_anahtar_yalniz_apiye_gider(self):
+        taze = datetime.fromtimestamp(SIMDI - 3600, timezone.utc).isoformat()
+        gj = {"updated_at": taze, "files": {cf.GIST_YAT_DOSYA: {"raw_url": cf.GIST_RAW}}}
+        s, ist, _ = self.kos({self.API: (200, json.dumps(gj), {}), cf.GIST_RAW: (200, json.dumps(self.LISTE), {})})
+        self.assertEqual(s["durum"], "ok")
+        self.assertEqual(ist[0].get_header("Authorization"), "Bearer gizli-anahtar")
+        self.assertIsNone(ist[1].get_header("Authorization"))
+        self.assertNotIn("Authorization", cf.gist_basliklari(""))
+
+    def test_403_ve_429_yedek_saglamsa_belirsiz(self):
+        for kod, deneme in ((403, 2), (429, 1)):   # tekrar deneme sayısı artmadı
+            s, ist, cikti = self.kos({self.API: (kod, '{"message": "API rate limit exceeded"}', self.SINIR),
+                                      cf.GIST_RAW: (200, json.dumps(self.LISTE), {})})
+            self.assertEqual(s["durum"], "atla")
+            self.assertIn("yaşı ölçülemedi", s["aciklama"])
+            self.assertEqual([i.full_url for i in ist], [self.API] * deneme + [cf.GIST_RAW])
+            self.assertIn(f"HTTP {kod}", cikti)
+            self.assertIn("x-ratelimit-remaining=0", cikti)
+            self.assertIn("API rate limit exceeded", cikti)
+            self.assertNotIn("gizli-anahtar", cikti)
+
+    def test_yedek_de_bozuksa_kirmizi(self):
+        for yedek in ((500, "", {}), (200, "[]", {}), (200, "bozuk", {})):
+            s, _, _ = self.kos({self.API: (403, "", self.SINIR), cf.GIST_RAW: yedek})
+            self.assertEqual(s["durum"], "kirmizi")
+
+    def test_diger_hatalar_kirmizi_kalir(self):
+        s, ist, _ = self.kos({self.API: (404, "", {})})
+        self.assertEqual(s["durum"], "kirmizi")
+        self.assertNotIn(cf.GIST_RAW, [i.full_url for i in ist])
 
 
 class SabahKurallari(unittest.TestCase):

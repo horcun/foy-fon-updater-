@@ -32,12 +32,19 @@ jobs:
           python-version: '3.11'
       - name: Kurallar (ağsız test)
         run: python -m unittest test_canli_fiyat -v
+      - name: Gist kimlik ve teşhis denemesi (yalnız dal)
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python canli_fiyat.py --gist-tani
       - name: Önceki koşu defteri
         run: |
           git fetch -q origin saglik-sonuc 2>/dev/null && git show FETCH_HEAD:sonuclar.json > sonuclar-eski.json 2>/dev/null || echo "[]" > sonuclar-eski.json
       - name: Canlı fiyat kontrolü
         id: kontrol
         continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # Gist okuması: kimliksiz 60 istek/saat sınırı paylaşılan IP'de doluyor (30 Ara 2026, 403)
         run: python canli_fiyat.py --cikti canli-fiyat-sonuc.json --defter-eski sonuclar-eski.json --defter sonuclar.json
       - name: Sonucu saglik-sonuc dalına yaz
         if: always()
