@@ -24,7 +24,9 @@ Kurallar (ağsız): python -m unittest test_canli_fiyat
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -35,11 +37,11 @@ ESIK_YAS_DK = 30          # seans açıkken fiyatın en çok yaşı
 ESIK_DEGISIM = 0.15       # günlük değişim |%| üst sınırı
 GIST_ID = "a507936dc7a68ae1f9e49c5e4c7e2190"     # foy-fon-updater- Gist'i (update_fon.py ile aynı)
 GIST_YAT_DOSYA = "foy-fonlar.json"
-# Kimliksiz istek IP başına 60/saat; Actions IP'si paylaşılır → ara ara 403 (30 Ara 2026). Koşunun otomatik
-# GITHUB_TOKEN'ı ÇÖZÜM DEĞİL: Gist ucunda "Resource not accessible by integration" 403'ü veriyor (koşu 77, ölçüldü).
-GIST_API = "https://api.github.com/gists/"
-GIST_BASLIK = {"User-Agent": "foy-canli-fiyat", "Accept": "application/vnd.github+json"}
-GIST_RAW = f"https://gist.githubusercontent.com/horcun/{GIST_ID}/raw/{GIST_YAT_DOSYA}"   # yedek: API 403/429 verirse
+# Gist önce git ile okunur (anahtarsız; içerik + son yazım zamanı), olmazsa raw adresten (içerik var, zaman yok).
+# api.github.com KULLANILMAZ: kimliksiz sınır IP başına 60/saat, Actions IP'si paylaşılır → ara ara 403 (30 Ara 2026);
+# koşunun GITHUB_TOKEN'ı da Gist ucunda "Resource not accessible by integration" 403'ü alıyor (koşu 77, ölçüldü).
+GIST_GIT = f"https://gist.github.com/{GIST_ID}.git"
+GIST_RAW = f"https://gist.githubusercontent.com/horcun/{GIST_ID}/raw/{GIST_YAT_DOSYA}"
 ZAMAN_ASIMI = 20
 TEFAS_LISTE = "https://www.tefas.gov.tr/api/funds/fonGnlBlgSiraliGetirDosya"
 UA = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
@@ -208,7 +210,7 @@ def gist_siniri_saat(simdi_utc):
 
 
 def gist_degerlendir(sinif, ad, kayitlar, guncelleme, simdi_sn, sinir_saat):
-    """Gist foy-fonlar.json: [[KOD, Ad, fiyat]] dolu + güncelleme zamanı (updated_at); eşik gist_siniri_saat'ten."""
+    """Gist foy-fonlar.json: [[KOD, Ad, fiyat]] dolu + son yazım zamanı (git); eşik gist_siniri_saat'ten."""
     if not isinstance(kayitlar, list) or len(kayitlar) < 100:
         return sonuc(sinif, ad, "kirmizi", f"fon listesi boş ya da kısa ({len(kayitlar) if isinstance(kayitlar, list) else 0})")
     gecerli = [f for f in kayitlar if isinstance(f, list) and len(f) >= 3 and isinstance(f[2], (int, float)) and f[2] > 0]
@@ -224,13 +226,13 @@ def gist_degerlendir(sinif, ad, kayitlar, guncelleme, simdi_sn, sinir_saat):
     return sonuc(sinif, ad, "ok", f"{len(gecerli)} fon · Gist yaşı {yas / 3600:.1f} sa")
 
 
-def gist_yedek_degerlendir(sinif, ad, kayitlar, api_hatasi):
-    """API 403/429 verdi, liste raw adresten okundu: içerik sağlamsa BELİRSİZ (raw'da güncelleme zamanı yok,
-    yaş ölçülemez), içerik bozuk ya da yoksa kırmızı."""
+def gist_yedek_degerlendir(sinif, ad, kayitlar, git_hatasi):
+    """git okunamadı, liste raw adresten geldi: içerik sağlamsa BELİRSİZ (raw'da yazım zamanı yok, yaş ölçülemez),
+    içerik bozuksa kırmızı."""
     s = gist_degerlendir(sinif, ad, kayitlar, "1970-01-01T00:00:00Z", 0, 1)   # yaş 0 sayılır: yalnız içerik bakılır
     if s["durum"] != "ok":
-        return sonuc(sinif, ad, "kirmizi", f"Gist okunamadı ({api_hatasi}); yedek adres: {s['aciklama']}")
-    return sonuc(sinif, ad, "atla", f"Gist yaşı ölçülemedi (API {api_hatasi}); yedek adreste {len(kayitlar)} fon, içerik sağlam")
+        return sonuc(sinif, ad, "kirmizi", f"git okunamadı ({git_hatasi}); yedek adres: {s['aciklama']}")
+    return sonuc(sinif, ad, "atla", f"Gist yaşı ölçülemedi (git: {git_hatasi}); yedek adreste {len(kayitlar)} fon, içerik sağlam")
 
 
 def iz_yazisi(iz):
@@ -556,31 +558,49 @@ def json_getir(url, baslik=None, iz=None):
         return kod, None, "JSON okunamadı"
 
 
+def gist_git():
+    """(liste | None, son yazım epoch sn | None, hata). Bir kez dener; olmazsa çağıran raw adrese geçer. Yalnız OKUR."""
+    ortam = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        with tempfile.TemporaryDirectory() as k:
+            hedef = os.path.join(k, "gist")
+            for komut in (["git", "clone", "-q", "--depth", "1", GIST_GIT, hedef], ["git", "-C", hedef, "log", "-1", "--format=%ct"]):
+                r = subprocess.run(komut, capture_output=True, text=True, timeout=ZAMAN_ASIMI, env=ortam)
+                if r.returncode != 0:
+                    return None, None, " ".join(r.stderr.split())[:200] or f"git çıkış {r.returncode}"
+            with open(os.path.join(hedef, GIST_YAT_DOSYA), encoding="utf-8") as f:
+                return json.load(f), int(r.stdout.strip()), ""
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return None, None, type(e).__name__
+
+
+def gist_raw(iz):
+    return json_getir(GIST_RAW, {"User-Agent": "foy-canli-fiyat"}, iz)
+
+
 def gist_kontrol(simdi_sn, sinir_saat):
     sinif, ad = "FON", "Gist foy-fonlar.json"
+    kayitlar, yazim, git_hatasi = gist_git()
+    if not git_hatasi:
+        return gist_degerlendir(sinif, ad, kayitlar, yazim, simdi_sn, sinir_saat)
+    print(f"Gist teşhis · git: {git_hatasi}")
     iz = {}
-    kod, gj, hata = json_getir(GIST_API + GIST_ID, GIST_BASLIK, iz)
-    if gj is None:
-        print(f"Gist API teşhis: {iz_yazisi(iz)}" if iz else f"Gist API teşhis: yanıt yok ({hata})")
-        if kod not in (403, 429):
-            return sonuc(sinif, ad, "kirmizi", f"Gist okunamadı ({hata or kod})")
-        k2, kayitlar, h2 = json_getir(GIST_RAW, {"User-Agent": "foy-canli-fiyat"})
-        if kayitlar is None:
-            return sonuc(sinif, ad, "kirmizi", f"Gist okunamadı ({hata or kod}); yedek adres de okunamadı ({h2 or k2})")
-        return gist_yedek_degerlendir(sinif, ad, kayitlar, hata or kod)
-    dosya = (gj.get("files") or {}).get(GIST_YAT_DOSYA) or {}
-    kayitlar = None
-    if dosya.get("raw_url"):
-        _, kayitlar, _ = json_getir(dosya["raw_url"], {"User-Agent": "foy-canli-fiyat"})
-    return gist_degerlendir(sinif, ad, kayitlar, gj.get("updated_at"), simdi_sn, sinir_saat)
+    kod, kayitlar, hata = gist_raw(iz)
+    if kayitlar is None:
+        print(f"Gist teşhis · raw: {iz_yazisi(iz) if iz else hata}")
+        return sonuc(sinif, ad, "kirmizi", f"Gist okunamadı (git: {git_hatasi}; yedek adres: {hata or kod})")
+    return gist_yedek_degerlendir(sinif, ad, kayitlar, git_hatasi)
 
 
 def gist_tani():
-    """Yalnız dal koşusu: hata olunca yanıt başlıkları kayda düşüyor mu (olmayan Gist → 404). Çıkış 0 = düşüyor. Yalnız OKUR."""
-    iz = {}
-    json_getir(GIST_API + "0" * 32, GIST_BASLIK, iz)
-    print(f"Bilerek hatalı istek · {iz_yazisi(iz)}")
-    return 0 if "x-ratelimit-remaining" in (iz.get("basliklar") or {}) else 1
+    """Yalnız dal koşusu: raw yedek gerçekten çalışıyor mu, hata olunca teşhis satırı dolu mu. Çıkış 0 = ikisi de tamam."""
+    iz, iz2 = {}, {}
+    _, kayitlar, hata = gist_raw(iz)
+    s = gist_yedek_degerlendir("FON", "raw", kayitlar, "deneme")
+    print(f"1) Raw yedek: {s['durum']} · {s['aciklama']} · {iz_yazisi(iz)} {hata}")
+    json_getir(GIST_RAW + ".yok", {"User-Agent": "foy-canli-fiyat"}, iz2)
+    print(f"2) Bilerek hatalı istek: {iz_yazisi(iz2)}")
+    return 0 if s["durum"] == "atla" and iz2.get("kod") == 404 else 1
 
 
 def yahoo_kontrol(sinif, sembol, ad, simdi_sn):
@@ -685,7 +705,7 @@ def main(argv=None):
     ap.add_argument("--tur", choices=["hafta_ici", "cumartesi"])
     ap.add_argument("--defter-eski", default="", help="önceki sonuclar.json (varsa)")
     ap.add_argument("--defter", default="sonuclar.json", help="koşu defteri çıktısı")
-    ap.add_argument("--gist-tani", action="store_true", help="yalnız Gist teşhis satırı denemesi (dal koşusu)")
+    ap.add_argument("--gist-tani", action="store_true", help="yalnız Gist raw yedek + teşhis denemesi (dal koşusu)")
     a = ap.parse_args(argv)
     if a.gist_tani:
         return gist_tani()
