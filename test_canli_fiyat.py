@@ -1,6 +1,15 @@
 """canli_fiyat.py kural testleri — ağsız (python -m unittest test_canli_fiyat)."""
+import contextlib
+import io
+import json
+import subprocess
+import tempfile
+import time
 import unittest
+import urllib.error
 from datetime import date, datetime, timezone
+from email.message import Message
+from unittest import mock
 
 import canli_fiyat as cf
 
@@ -121,6 +130,71 @@ class DigerKaynaklar(unittest.TestCase):
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 200, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", None, None)["durum"], "kirmizi")
         self.assertEqual(cf.tefas_degerlendir("FON", "T", 429, None)["durum"], "atla")   # hız sınırı kırmızı sayılmaz
+
+
+class GistOkuma(unittest.TestCase):
+    """30 Ara 2026: api.github.com paylaşılan IP'de 403 verdi → önce git, olmazsa raw, ikisi de düşerse kırmızı."""
+    LISTE = [[f"K{i}", "Ad", 1.5] for i in range(300)]
+
+    def kos(self, git, raw=None):
+        cikti, cagri = io.StringIO(), []
+
+        def sahte_raw(url, baslik=None, iz=None):
+            cagri.append(url)
+            kod, liste, hata = raw
+            iz.update(kod=kod, basliklar={"retry-after": "60"}, govde="mesaj metni" if hata else "")
+            return raw
+        with mock.patch.object(cf, "gist_git", lambda: git), mock.patch.object(cf, "json_getir", sahte_raw), \
+                contextlib.redirect_stdout(cikti):
+            return cf.gist_kontrol(SIMDI, 30), cagri, cikti.getvalue()
+
+    def test_git_saglamsa_raw_istenmez(self):
+        s, cagri, _ = self.kos((self.LISTE, SIMDI - 3600, ""))
+        self.assertEqual((s["durum"], cagri), ("ok", []))
+        self.assertIn("1.0 sa", s["aciklama"])
+
+    def test_git_bayat_ya_da_bos_kirmizi(self):
+        self.assertEqual(self.kos((self.LISTE, SIMDI - 31 * 3600, ""))[0]["durum"], "kirmizi")
+        self.assertEqual(self.kos(([], SIMDI, ""))[0]["durum"], "kirmizi")
+
+    def test_git_duserse_raw_belirsiz(self):
+        s, cagri, cikti = self.kos((None, None, "fatal: 403"), (200, self.LISTE, ""))
+        self.assertEqual((s["durum"], cagri), ("atla", [cf.GIST_RAW]))
+        self.assertIn("yaşı ölçülemedi", s["aciklama"])
+        self.assertIn("fatal: 403", cikti)
+
+    def test_ikisi_de_duserse_kirmizi_ve_teshis(self):
+        s, _, cikti = self.kos((None, None, "fatal: 403"), (403, None, "HTTP 403"))
+        self.assertEqual(s["durum"], "kirmizi")
+        self.assertIn("HTTP 403 · retry-after=60 · mesaj=mesaj metni", cikti)
+        self.assertEqual(self.kos((None, None, "x"), (200, [], ""))[0]["durum"], "kirmizi")   # raw boş
+
+    def test_gist_git_gercek_depo(self):
+        with tempfile.TemporaryDirectory() as k:
+            g = lambda *a: subprocess.run(["git", "-C", k, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                                           "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)
+            g("init", "-q")
+            with open(f"{k}/{cf.GIST_YAT_DOSYA}", "w", encoding="utf-8") as f:
+                json.dump(self.LISTE, f)
+            g("add", ".")
+            g("commit", "-q", "-m", "x")
+            with mock.patch.object(cf, "GIST_GIT", f"file://{k}"):
+                liste, yazim, hata = cf.gist_git()
+        self.assertEqual((liste, hata), (self.LISTE, ""))
+        self.assertLess(abs(time.time() - yazim), 60)
+        with mock.patch.object(cf, "GIST_GIT", "file:///olmayan/depo"):
+            liste, yazim, hata = cf.gist_git()
+        self.assertEqual((liste, yazim), (None, None))
+        self.assertTrue(hata)
+
+    def test_getir_iz_403_basliklari(self):
+        h = Message()
+        h["X-RateLimit-Remaining"] = "0"
+        e = urllib.error.HTTPError("u", 429, "h", h, io.BytesIO(b"sinir doldu"))
+        iz = {}
+        with mock.patch.object(cf.urllib.request, "urlopen", side_effect=e):
+            self.assertEqual(cf.getir("https://example.com", iz=iz)[0], 429)
+        self.assertEqual(cf.iz_yazisi(iz), "HTTP 429 · x-ratelimit-remaining=0 · mesaj=sinir doldu")
 
 
 class SabahKurallari(unittest.TestCase):
