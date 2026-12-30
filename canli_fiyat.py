@@ -7,7 +7,7 @@ fiyat geldi mi · fiyatın yaşı (seans açıkken <= 30 dk) · günlük değiş
 ABD için ayrıca (24 Ara 2026): günlük değişim GÖSTERİLEBİLİR mi — uygulamanın önceki kapanış yolu taklit
 edilir, günü takvimdeki beklenen seans mı bakılır; 1.8.3 ve PR #928 ayrı yazılır, gizliyse kırmızı.
 Günde iki koşu (Orçun, 3 Ara: "günde 2 kez, ilk kontrol 11:15"): sabah 08:15Z (ABD kapalı beklenir; TEFAS bugünkü liste yoksa önceki gün kabul) ve akşam 14:45Z.
-Yapay zekâ oturumu YOK, elle eklenen gizli anahtar gerekmez (Gist, koşunun otomatik GITHUB_TOKEN'ıyla okunur), Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
+Yapay zekâ oturumu YOK, gizli anahtar gerekmez, Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
 
 Sınıflar: BIST (THYAO, ASELS) · ABD hisse+ETF (AAPL, VOO) · döviz (USDTRY, EURTRY) · altın/gümüş
 (GC=F, SI=F + gold-api XAU/XAG) · emtia (CL=F) · ALTINS1 (İş Yatırım) · kripto (Binance iki uç, BTC/ETH) ·
@@ -35,7 +35,10 @@ ESIK_YAS_DK = 30          # seans açıkken fiyatın en çok yaşı
 ESIK_DEGISIM = 0.15       # günlük değişim |%| üst sınırı
 GIST_ID = "a507936dc7a68ae1f9e49c5e4c7e2190"     # foy-fon-updater- Gist'i (update_fon.py ile aynı)
 GIST_YAT_DOSYA = "foy-fonlar.json"
+# Kimliksiz istek IP başına 60/saat; Actions IP'si paylaşılır → ara ara 403 (30 Ara 2026). Koşunun otomatik
+# GITHUB_TOKEN'ı ÇÖZÜM DEĞİL: Gist ucunda "Resource not accessible by integration" 403'ü veriyor (koşu 77, ölçüldü).
 GIST_API = "https://api.github.com/gists/"
+GIST_BASLIK = {"User-Agent": "foy-canli-fiyat", "Accept": "application/vnd.github+json"}
 GIST_RAW = f"https://gist.githubusercontent.com/horcun/{GIST_ID}/raw/{GIST_YAT_DOSYA}"   # yedek: API 403/429 verirse
 ZAMAN_ASIMI = 20
 TEFAS_LISTE = "https://www.tefas.gov.tr/api/funds/fonGnlBlgSiraliGetirDosya"
@@ -230,17 +233,8 @@ def gist_yedek_degerlendir(sinif, ad, kayitlar, api_hatasi):
     return sonuc(sinif, ad, "atla", f"Gist yaşı ölçülemedi (API {api_hatasi}); yedek adreste {len(kayitlar)} fon, içerik sağlam")
 
 
-def gist_basliklari(token):
-    """Kimliksiz istek IP başına 60/saat ile sınırlı ve Actions IP'si paylaşılır → koşunun kendi anahtarı.
-    Anahtar YALNIZ api.github.com'a gider; raw adrese gönderilmez."""
-    b = {"User-Agent": "foy-canli-fiyat", "Accept": "application/vnd.github+json"}
-    if token:
-        b["Authorization"] = f"Bearer {token}"
-    return b
-
-
 def iz_yazisi(iz):
-    """Yanıtın teşhis satırı: durum + hız sınırı başlıkları + hata mesajı (istek başlığı/anahtar YAZILMAZ)."""
+    """Yanıtın teşhis satırı: durum + hız sınırı başlıkları + hata mesajı."""
     b = iz.get("basliklar") or {}
     parca = [f"{k}={b[k]}" for k in TESHIS_BASLIKLARI if b.get(k)]
     if iz.get("govde"):
@@ -565,7 +559,7 @@ def json_getir(url, baslik=None, iz=None):
 def gist_kontrol(simdi_sn, sinir_saat):
     sinif, ad = "FON", "Gist foy-fonlar.json"
     iz = {}
-    kod, gj, hata = json_getir(GIST_API + GIST_ID, gist_basliklari(os.environ.get("GITHUB_TOKEN")), iz)
+    kod, gj, hata = json_getir(GIST_API + GIST_ID, GIST_BASLIK, iz)
     if gj is None:
         print(f"Gist API teşhis: {iz_yazisi(iz)}" if iz else f"Gist API teşhis: yanıt yok ({hata})")
         if kod not in (403, 429):
@@ -582,16 +576,11 @@ def gist_kontrol(simdi_sn, sinir_saat):
 
 
 def gist_tani():
-    """Yalnız dal koşusu: anahtarla okuma çalışıyor mu, hata olunca başlıklar kayda düşüyor mu (olmayan Gist → 404).
-    Çıkış 0 = ikisi de tamam. Yalnız OKUR."""
-    token = os.environ.get("GITHUB_TOKEN")
-    iz, iz2 = {}, {}
-    kod, gj, _ = json_getir(GIST_API + GIST_ID, gist_basliklari(token), iz)
-    print(f"1) Anahtar {'VAR' if token else 'YOK'} · {iz_yazisi(iz)}")
-    json_getir(GIST_API + "0" * 32, gist_basliklari(token), iz2)
-    print(f"2) Bilerek hatalı istek · {iz_yazisi(iz2)}")
-    tamam = bool(token) and kod == 200 and GIST_YAT_DOSYA in ((gj or {}).get("files") or {})
-    return 0 if tamam and "x-ratelimit-remaining" in (iz2.get("basliklar") or {}) else 1
+    """Yalnız dal koşusu: hata olunca yanıt başlıkları kayda düşüyor mu (olmayan Gist → 404). Çıkış 0 = düşüyor. Yalnız OKUR."""
+    iz = {}
+    json_getir(GIST_API + "0" * 32, GIST_BASLIK, iz)
+    print(f"Bilerek hatalı istek · {iz_yazisi(iz)}")
+    return 0 if "x-ratelimit-remaining" in (iz.get("basliklar") or {}) else 1
 
 
 def yahoo_kontrol(sinif, sembol, ad, simdi_sn):
@@ -696,7 +685,7 @@ def main(argv=None):
     ap.add_argument("--tur", choices=["hafta_ici", "cumartesi"])
     ap.add_argument("--defter-eski", default="", help="önceki sonuclar.json (varsa)")
     ap.add_argument("--defter", default="sonuclar.json", help="koşu defteri çıktısı")
-    ap.add_argument("--gist-tani", action="store_true", help="yalnız Gist kimlik/teşhis denemesi (dal koşusu)")
+    ap.add_argument("--gist-tani", action="store_true", help="yalnız Gist teşhis satırı denemesi (dal koşusu)")
     a = ap.parse_args(argv)
     if a.gist_tani:
         return gist_tani()

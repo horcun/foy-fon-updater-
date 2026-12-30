@@ -130,10 +130,10 @@ class DigerKaynaklar(unittest.TestCase):
 
 
 class GistOkuma(unittest.TestCase):
-    """30 Ara 2026: kimliksiz istek paylaşılan IP'de 403 aldı → anahtar, raw yedek, teşhis satırı."""
+    """30 Ara 2026: kimliksiz istek paylaşılan IP'de 403 aldı → raw yedek, teşhis satırı."""
     LISTE = [[f"K{i}", "Ad", 1.5] for i in range(300)]
 
-    def kos(self, yanitlar, token="gizli-anahtar"):
+    def kos(self, yanitlar):
         istekler = []
 
         def sahte(istek, timeout=None):
@@ -151,21 +151,19 @@ class GistOkuma(unittest.TestCase):
 
         cikti = io.StringIO()
         with mock.patch.object(cf.urllib.request, "urlopen", sahte), mock.patch.object(cf.time, "sleep"), \
-                mock.patch.dict(cf.os.environ, {"GITHUB_TOKEN": token}), contextlib.redirect_stdout(cikti):
+                contextlib.redirect_stdout(cikti):
             s = cf.gist_kontrol(SIMDI, 30)
         return s, istekler, cikti.getvalue()
 
     API = cf.GIST_API + cf.GIST_ID
     SINIR = {"X-RateLimit-Limit": "60", "X-RateLimit-Remaining": "0"}
 
-    def test_anahtar_yalniz_apiye_gider(self):
+    def test_api_saglamsa_yesil(self):
         taze = datetime.fromtimestamp(SIMDI - 3600, timezone.utc).isoformat()
         gj = {"updated_at": taze, "files": {cf.GIST_YAT_DOSYA: {"raw_url": cf.GIST_RAW}}}
         s, ist, _ = self.kos({self.API: (200, json.dumps(gj), {}), cf.GIST_RAW: (200, json.dumps(self.LISTE), {})})
         self.assertEqual(s["durum"], "ok")
-        self.assertEqual(ist[0].get_header("Authorization"), "Bearer gizli-anahtar")
-        self.assertIsNone(ist[1].get_header("Authorization"))
-        self.assertNotIn("Authorization", cf.gist_basliklari(""))
+        self.assertEqual([i.full_url for i in ist], [self.API, cf.GIST_RAW])
 
     def test_403_ve_429_yedek_saglamsa_belirsiz(self):
         for kod, deneme in ((403, 2), (429, 1)):   # tekrar deneme sayısı artmadı
@@ -177,7 +175,6 @@ class GistOkuma(unittest.TestCase):
             self.assertIn(f"HTTP {kod}", cikti)
             self.assertIn("x-ratelimit-remaining=0", cikti)
             self.assertIn("API rate limit exceeded", cikti)
-            self.assertNotIn("gizli-anahtar", cikti)
 
     def test_yedek_de_bozuksa_kirmizi(self):
         for yedek in ((500, "", {}), (200, "[]", {}), (200, "bozuk", {})):
