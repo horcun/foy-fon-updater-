@@ -389,5 +389,88 @@ class AbdGunlukDegisim(unittest.TestCase):
         self.assertEqual([s for s, _ in cf.ABD_DEGISIM], ["AAPL", "VOO", "META", "GOOG"])
 
 
+# ── Günlük değişim referansı (31 Ara 2026: Yahoo emtia 5 dk serisi 200 ile boş, nöbetçi yeşildi) ──
+SIMDI = datetime(2026, 12, 31, 8, 15, tzinfo=timezone.utc).timestamp()      # Perşembe 11:15 TSİ
+
+
+def _sn(gun, saat, dk=0):
+    return int(datetime(2026, 12, gun, saat, dk, tzinfo=timezone.utc).timestamp())
+
+
+def _seri(barlar, meta=None):
+    return {"meta": meta or {}, "timestamp": [t for t, _ in barlar], "indicators": {"quote": [{"close": [c for _, c in barlar]}]}}
+
+
+BOS = {"meta": {"regularMarketPrice": 4300.0}, "indicators": {"quote": [{}]}}
+
+
+class GunlukDegisimReferansi(unittest.TestCase):
+    def test_gece(self):
+        self.assertEqual(cf.tr_gece_sn(SIMDI), _sn(30, 21))
+        self.assertEqual(cf.tr_gece_sn(_sn(30, 22)), _sn(30, 21))   # 01:00 TSİ
+        self.assertEqual(cf.onceki_hafta_ici(datetime(2027, 1, 4, 8, tzinfo=timezone.utc).timestamp()), "2027-01-01")
+
+    def test_31_ara_vakasi(self):
+        gunluk = _seri([(_sn(29, 5), 4290.0), (_sn(30, 5), 4295.0)])
+        s = cf.gece_referansi_degerlendir("ALTIN", "Altın vadeli", BOS, BOS, gunluk, None, SIMDI)
+        self.assertEqual(s["durum"], "kirmizi")
+        self.assertIn("5 dk serisi boş", s["aciklama"])
+        self.assertIn("1.8.4: günlük değişim GİZLİ", s["aciklama"])
+        self.assertIn("1.8.5: görünür (günlük kapanış)", s["aciklama"])
+
+    def test_zincir(self):
+        dolu, gunluk = _seri([(_sn(30, 20, 55), 43.0)]), _seri([(_sn(30, 0), 43.0)])
+        d = lambda *a, sinif="DOVIZ": cf.gece_referansi_degerlendir(sinif, "x", *a, SIMDI)
+        self.assertEqual(d(dolu, None, gunluk, None)["durum"], "ok")
+        self.assertIn("1g serisi boş", d(dolu, None, None, None)["aciklama"])
+        self.assertIn("60 dk", d(None, _seri([(_sn(30, 20), 43.0)]), gunluk, None)["aciklama"])
+        self.assertIn("yalnız son seans", d(None, _seri([(_sn(30, 12), 43.0)]), None, None)["aciklama"])   # 9 saat uzak
+        self.assertIn("yalnız son seans", d(None, None, _seri([(_sn(29, 0), 43.0)]), None)["aciklama"])      # bir gün eski
+        meta = _seri([(_sn(31, 0), 43.1)], {"chartPreviousClose": 43.0})
+        self.assertIn("önceki kapanış alanı", d(None, None, None, meta)["aciklama"])
+        self.assertIn("yalnız son seans", d(None, None, None, meta, sinif="EMTIA")["aciklama"])   # emtiada bir gün eski, kullanılmaz
+        self.assertIn("yalnız son seans", d(None, None, None, _seri([(_sn(30, 0), 43.1)], {"chartPreviousClose": 43.0}))["aciklama"])
+
+    def test_bos_kapanis_dolu_sayilmaz(self):
+        self.assertEqual(cf.dolu_barlar(_seri([(1, None), (2, 0), (3, 5.0)])), [(3, 5.0)])
+        self.assertEqual(cf.dolu_barlar(None), [])
+
+    def test_kripto(self):
+        gece = _sn(30, 21) * 1000
+        d = lambda m, g=None: cf.kripto_referansi_degerlendir("BTCUSDT", m, g, SIMDI)
+        self.assertEqual(d([[gece, "88000.1"]])["durum"], "ok")
+        self.assertEqual(d([[gece + 3600000, "88000.1"]])["durum"], "kirmizi")   # o saat eksik, sıradaki mum
+        self.assertIn("gün açılışı", d([], {"openTime": gece, "openPrice": "88000"})["aciklama"])
+        self.assertIn("yalnız son seans", d(None)["aciklama"])
+
+    def test_bist(self):
+        d = lambda g, m=None, s=SIMDI: cf.bist_degisim_degerlendir("THYAO", g, m, s)
+        self.assertEqual(d(_seri([(_sn(30, 7), 300.0), (_sn(31, 7), 301.0)]))["durum"], "ok")
+        bos30 = _seri([(_sn(29, 7), 299.0), (_sn(30, 7), None)])
+        self.assertEqual(d(bos30)["durum"], "kirmizi")
+        self.assertEqual(d(bos30, _seri([(_sn(31, 7), 301.0)], {"chartPreviousClose": 300.0}))["durum"], "ok")
+        self.assertEqual(d(None)["durum"], "kirmizi")
+        self.assertEqual(d(None, s=datetime(2027, 1, 1, 8, tzinfo=timezone.utc).timestamp())["durum"], "atla")
+        self.assertEqual(cf.bist_onceki_islem_gunu("2027-01-04"), "2026-12-31")   # yılbaşı Cuma
+
+    def test_fon(self):
+        self.assertEqual(cf.fon_degisim_degerlendir("2026-12-30", 200, [1] * 100)["durum"], "ok")
+        self.assertEqual(cf.fon_degisim_degerlendir("2026-12-30", 200, [])["durum"], "kirmizi")
+        self.assertEqual(cf.fon_degisim_degerlendir("2026-12-30", 429, None)["durum"], "atla")
+
+    def test_butun_turler_denetlenir(self):
+        """Her varlık türünde 'günlük değişim' maddesi var; kaynakların hepsi susunca hiçbiri yeşil kalmaz."""
+        with mock.patch.object(cf, "json_getir", lambda *a, **k: (200, None, "")), mock.patch.object(cf, "getir", lambda *a, **k: (500, "x")), \
+                mock.patch.object(cf, "gist_kontrol", lambda *a: cf.sonuc("FON", "Gist", "ok", "")), mock.patch.object(cf.time, "sleep", lambda s: None):
+            sonuclar = cf.kontrol_et("hafta_ici", datetime.fromtimestamp(SIMDI, timezone.utc))
+        d = [s for s in sonuclar if s["ad"].endswith("günlük değişim")]
+        self.assertEqual({s["sinif"] for s in d}, {"BIST", "ABD", "DOVIZ", "ALTIN", "GUMUS", "EMTIA", "KRIPTO", "FON"})
+        self.assertEqual({s["durum"] for s in d}, {"kirmizi"})
+
+    def test_binance_zaman_damgasi_yok(self):
+        import inspect
+        self.assertNotIn("_=", inspect.getsource(cf.kripto_referansi_kontrol))
+
+
 if __name__ == "__main__":
     unittest.main()
