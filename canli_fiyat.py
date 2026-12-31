@@ -6,6 +6,9 @@ kapanisUzlasi.js, tefasDogrudan.js, fonListesi.js) temsilci sembollerle sorgular
 fiyat geldi mi · fiyatın yaşı (seans açıkken <= 30 dk) · günlük değişim makul mü (|%| < 15).
 ABD için ayrıca (24 Ara 2026): günlük değişim GÖSTERİLEBİLİR mi — uygulamanın önceki kapanış yolu taklit
 edilir, günü takvimdeki beklenen seans mı bakılır; 1.8.3 ve PR #928 ayrı yazılır, gizliyse kırmızı.
+Bütün türlerde ayrıca (31 Ara 2026): günlük değişimin REFERANSI bulunabiliyor mu — emtia/döviz 5 dk ve 1g serisi,
+kripto 00:00 mumu, BIST önceki kapanış, fon önceki gün listesi. 31 Ara'da Yahoo emtia 5 dk serisini 200 ile BOŞ verdi,
+fiyat geldiği için nöbetçi yeşil kaldı ama ekranda değişim yoktu. Boş seri kırmızıdır.
 Günde iki koşu (Orçun, 3 Ara: "günde 2 kez, ilk kontrol 11:15"): sabah 08:15Z (ABD kapalı beklenir; TEFAS bugünkü liste yoksa önceki gün kabul) ve akşam 14:45Z.
 Yapay zekâ oturumu YOK, gizli anahtar gerekmez, Telegram yok (Orçun, 3 Ara: "Kuleden bakarım"): sonuç yalnız kuleye düşer. Hiçbir yere fiyat yazmaz.
 
@@ -67,6 +70,21 @@ ABD_TATIL = {
            "2026-09-07", "2026-11-26", "2026-12-25"},
     2027: {"2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05",
            "2027-09-06", "2027-11-25", "2027-12-24"},
+}
+
+# Günlük değişim referansı (31 Ara 2026): uygulamada TR 00:00 fiyatından ölçülen sınıflar.
+GECE_REFERANSI = [
+    ("DOVIZ", "USDTRY=X", "USD/TRY"), ("DOVIZ", "EURTRY=X", "EUR/TRY"),
+    ("ALTIN", "GC=F", "Altın vadeli"), ("GUMUS", "SI=F", "Gümüş vadeli"),
+    ("EMTIA", "CL=F", "Petrol"), ("EMTIA", "HG=F", "Bakır"), ("EMTIA", "NG=F", "Doğalgaz"),
+]
+BIST_DEGISIM = [("THYAO.IS", "THYAO"), ("ASELS.IS", "ASELS")]
+# Borsa İstanbul tam tatilleri (uygulamanın takvimiyle aynı günler; yıl yoksa "bilinmiyor").
+BIST_TATIL = {
+    2026: {"2026-01-01", "2026-03-20", "2026-03-21", "2026-03-22", "2026-04-23", "2026-05-01", "2026-05-19",
+           "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-07-15", "2026-08-30", "2026-10-29"},
+    2027: {"2027-01-01", "2027-03-09", "2027-03-10", "2027-03-11", "2027-04-23", "2027-05-01", "2027-05-16",
+           "2027-05-17", "2027-05-18", "2027-05-19", "2027-07-15", "2027-08-30", "2027-10-29"},
 }
 
 
@@ -516,6 +534,125 @@ def abd_degisim_degerlendir(ad, gunluk, saatlik, ms):
     return sonuc("ABD", f"{ad} günlük değişim", "kirmizi", "günlük değişim gizli: " + metin)
 
 
+# ── Günlük değişim REFERANSI bulunabiliyor mu (ağsız, test edilir) ──────────────────────────────
+# "Fiyat geldi" yetmez: uygulama değişimi bir referansa göre gösterir, referans yoksa ekranda değişim yoktur.
+def tr_gun(sn):
+    return duvar(sn * 1000, 3)["gun"]
+
+
+def tr_gece_sn(simdi_sn):
+    return (int(simdi_sn) + 3 * 3600) // 86400 * 86400 - 3 * 3600
+
+
+def dolu_barlar(res):
+    """Yahoo chart cevabı → [(bar başlangıcı sn, kapanış)], boş kapanışlar atılır."""
+    res = res if isinstance(res, dict) else {}
+    ts = res.get("timestamp") or []
+    cl = (((res.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
+    return [(t, c) for t, c in zip(ts, cl) if isinstance(c, (int, float)) and not isinstance(c, bool) and c > 0]
+
+
+def onceki_hafta_ici(simdi_sn):
+    return onceki_is_gunu(datetime.strptime(tr_gun(simdi_sn), "%Y-%m-%d").date()).isoformat()
+
+
+def meta_onceki_kapanis(gunluk1, simdi_sn, gun=tr_gun):
+    """range=1d cevabının önceki kapanışı; cevap bugüne ait değilse None."""
+    res = gunluk1 if isinstance(gunluk1, dict) else {}
+    meta = res.get("meta") or {}
+    cp = meta.get("chartPreviousClose")
+    bas = (res.get("timestamp") or [None])[0] or ((meta.get("currentTradingPeriod") or {}).get("regular") or {}).get("start")
+    if not isinstance(cp, (int, float)) or cp <= 0 or not bas or gun(bas) != gun(simdi_sn):
+        return None
+    return cp
+
+
+def gece_referansi_degerlendir(sinif, ad, bes_dk, saatlik, gunluk, gunluk1, simdi_sn):
+    """Emtia/döviz: TR 00:00 referansı. 1.8.4 yalnız 5 dk serisini okur; 1.8.5 (#970) sırayla 60 dk barı, önceki
+    günün kapanışı ve (yalnız döviz) önceki kapanış alanına düşer. 5 dk ya da 1g serisi boşsa kırmızı."""
+    ad = f"{ad} günlük değişim"
+    bes, gun = dolu_barlar(bes_dk), dolu_barlar(gunluk)
+    if bes and gun:
+        return sonuc(sinif, ad, "ok", f"referans var (5 dk {len(bes)} bar, 1g {len(gun)} bar)")
+    gece, beklenen = tr_gece_sn(simdi_sn), onceki_hafta_ici(simdi_sn)
+    if bes:
+        yol = "5 dk"
+    elif any(abs(t + 3600 - gece) <= 3 * 3600 for t, _ in dolu_barlar(saatlik)):
+        yol = "60 dk barı"
+    elif any(beklenen <= tr_gun(t) < tr_gun(simdi_sn) for t, _ in gun):
+        yol = "günlük kapanış"
+    elif sinif == "DOVIZ" and meta_onceki_kapanis(gunluk1, simdi_sn):
+        yol = "önceki kapanış alanı"
+    else:
+        yol = None
+    bos = " ve ".join(x for x, b in (("5 dk", bes), ("1g", gun)) if not b)
+    return sonuc(sinif, ad, "kirmizi", f"{bos} serisi boş · 1.8.4: {'görünür' if bes else 'günlük değişim GİZLİ'} · "
+                                       f"1.8.5: {'görünür (' + yol + ')' if yol else 'yalnız son seans/cihaz kaydı'}")
+
+
+def kripto_referansi_degerlendir(ad, mumlar, gun_ucu, simdi_sn):
+    """Kripto: TR 00:00'da açılan 1 saatlik mum; yedek Binance'in TR günü açılışı (1.8.5)."""
+    ad, gece_ms = f"{ad} günlük değişim", tr_gece_sn(simdi_sn) * 1000
+
+    def art(v):
+        try:
+            return float(v) > 0
+        except (TypeError, ValueError):
+            return False
+    mum = mumlar[0] if isinstance(mumlar, list) and mumlar and isinstance(mumlar[0], list) and len(mumlar[0]) > 1 else None
+    if mum and mum[0] == gece_ms and art(mum[1]):
+        return sonuc("KRIPTO", ad, "ok", "referans var (00:00 mumu)")
+    g = gun_ucu if isinstance(gun_ucu, dict) else {}
+    yedek = g.get("openTime") == gece_ms and art(g.get("openPrice"))
+    return sonuc("KRIPTO", ad, "kirmizi", "00:00 mumu yok · 1.8.4: günlük değişim GİZLİ ya da yanlış saatten · 1.8.5: "
+                                          + ("görünür (gün açılışı)" if yedek else "yalnız son seans/cihaz kaydı"))
+
+
+def bist_onceki_islem_gunu(gun):
+    """Verilen günden önceki ilk BIST işlem günü; takvim bilinmiyorsa None."""
+    d = datetime.strptime(gun, "%Y-%m-%d").date()
+    for _ in range(15):
+        d = onceki_is_gunu(d)
+        if d.year not in BIST_TATIL:
+            return None
+        if d.isoformat() not in BIST_TATIL[d.year]:
+            return d.isoformat()
+    return None
+
+
+def bist_islem_gunu_mu(gun):
+    d = datetime.strptime(gun, "%Y-%m-%d").date()
+    return None if d.year not in BIST_TATIL else d.weekday() < 5 and gun not in BIST_TATIL[d.year]
+
+
+def bist_degisim_degerlendir(ad, gunluk, gunluk1, simdi_sn):
+    """BIST: önceki kapanışın günü takvimdeki önceki işlem günü mü. Seans içinde günlük bar boşsa uygulama range=1d
+    cevabının önceki kapanışına düşer; o da yoksa değişim gizlenir."""
+    ad, bugun = f"{ad} günlük değişim", tr_gun(simdi_sn)
+    beklenen = bist_onceki_islem_gunu(bugun)
+    acik = bist_islem_gunu_mu(bugun)
+    if beklenen is None or acik is None:
+        return sonuc("BIST", ad, "atla", "takvim bilinmiyor; denetlenemedi")
+    if not acik:
+        return sonuc("BIST", ad, "atla", "bugün BIST kapalı; son seans gösterilir")
+    gunler = [tr_gun(t) for t, _ in dolu_barlar(gunluk) if tr_gun(t) < bugun]
+    if gunler and gunler[-1] == beklenen:
+        return sonuc("BIST", ad, "ok", f"referans var (önceki kapanış {beklenen})")
+    if meta_onceki_kapanis(gunluk1, simdi_sn):
+        return sonuc("BIST", ad, "ok", f"referans var (1g barı {gunler[-1] if gunler else 'boş'}, yedek önceki kapanış alanı)")
+    return sonuc("BIST", ad, "kirmizi", f"günlük değişim gizli: beklenen {beklenen}, bulunan {gunler[-1] if gunler else 'yok'}")
+
+
+def fon_degisim_degerlendir(onceki_gun, durum_kodu, liste):
+    """Fon: günlük değişim önceki işlem gününün fiyatına göredir; o günün listesi yoksa değişim gösterilemez."""
+    ad = "Fon günlük değişim"
+    if durum_kodu == 429:
+        return sonuc("FON", ad, "atla", "TEFAS hız sınırı (429); denetlenemedi")
+    if liste is not None and len(liste) >= 100:
+        return sonuc("FON", ad, "ok", f"referans var ({onceki_gun} listesi, {len(liste)} fon)")
+    return sonuc("FON", ad, "kirmizi", f"günlük değişim gizli: {onceki_gun} listesi {'yok' if liste is None else f'kısa ({len(liste)})'}")
+
+
 # ── Ağ (GitHub'da koşar) ──────────────────────────────────────────────────
 def hata_govdesi(e):
     try:
@@ -625,6 +762,48 @@ def abd_degisim_kontrol(sembol, ad, simdi_sn):
     return abd_degisim_degerlendir(ad, gunluk, saatlik, ms)
 
 
+def yahoo_seri(sembol, sorgu):
+    _, j, _ = json_getir(f"https://query1.finance.yahoo.com/v8/finance/chart/{sembol}?{sorgu}",
+                         {"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    return (((j.get("chart") or {}).get("result")) or [None])[0] if isinstance(j, dict) else None
+
+
+def gece_referansi_kontrol(sinif, sembol, ad, simdi_sn):
+    """Uygulamanın uçları: 5 dk/2g + 1g (tarih aralıklı); 60 dk ve 1g/1g yalnız 5 dk boşsa."""
+    ms, sn, gece = int(simdi_sn * 1000), int(simdi_sn), tr_gece_sn(simdi_sn)
+    bes = yahoo_seri(sembol, f"interval=5m&range=2d&_={ms}")
+    gunluk = yahoo_seri(sembol, f"interval=1d&period1={sn - 20 * 86400}&period2={sn}")
+    saatlik = gunluk1 = None
+    if not dolu_barlar(bes):
+        saatlik = yahoo_seri(sembol, f"interval=60m&period1={gece - 3 * 3600}&period2={gece + 2 * 3600}")
+        gunluk1 = yahoo_seri(sembol, f"interval=1d&range=1d&_={ms}") if sinif == "DOVIZ" else None
+    return gece_referansi_degerlendir(sinif, ad, bes, saatlik, gunluk, gunluk1, simdi_sn)
+
+
+def bist_degisim_kontrol(sembol, ad, simdi_sn):
+    ms = int(simdi_sn * 1000)
+    gunluk = yahoo_seri(sembol, f"interval=1d&range=10d&_={ms}")
+    s = bist_degisim_degerlendir(ad, gunluk, None, simdi_sn)
+    if s["durum"] != "kirmizi":
+        return s
+    return bist_degisim_degerlendir(ad, gunluk, yahoo_seri(sembol, f"interval=1d&range=1d&_={ms}"), simdi_sn)
+
+
+def kripto_referansi_kontrol(sembol, simdi_sn):
+    # ⚠️ Binance'e zaman damgası parametresi YOK (-1104).
+    def ilk(yol):
+        for taban in BINANCE:
+            _, j, _ = json_getir(f"{taban}{yol}", {"User-Agent": "Mozilla/5.0"})
+            if j:
+                return j
+        return None
+    mumlar = ilk(f"/api/v3/klines?symbol={sembol}&interval=1h&startTime={tr_gece_sn(simdi_sn) * 1000}&limit=1")
+    s = kripto_referansi_degerlendir(sembol, mumlar, None, simdi_sn)
+    if s["durum"] == "ok":
+        return s
+    return kripto_referansi_degerlendir(sembol, mumlar, ilk(f"/api/v3/ticker/tradingDay?symbol={sembol}&timeZone=3"), simdi_sn)
+
+
 def binance_kontrol(sembol, simdi_ms):
     uclar = {}
     for taban in BINANCE:
@@ -666,6 +845,10 @@ def kontrol_et(tur, simdi_utc):
             sonuclar.append(yahoo_kontrol(sinif, sembol, ad, simdi_sn))
         for sembol, ad in ABD_DEGISIM:
             sonuclar.append(abd_degisim_kontrol(sembol, ad, simdi_sn))
+        for sinif, sembol, ad in GECE_REFERANSI:
+            sonuclar.append(gece_referansi_kontrol(sinif, sembol, ad, simdi_sn))
+        for sembol, ad in BIST_DEGISIM:
+            sonuclar.append(bist_degisim_kontrol(sembol, ad, simdi_sn))
         for sinif, sembol, ad in GOLD_API:
             kod, j, hata = json_getir(f"https://api.gold-api.com/price/{sembol}")
             sonuclar.append(gold_degerlendir(sinif, ad, j, simdi_sn) if j is not None else sonuc(sinif, ad, "kirmizi", f"yanıt yok ({hata or kod})"))
@@ -680,6 +863,7 @@ def kontrol_et(tur, simdi_utc):
                         else sonuc("YEDEK", "ECB eurofxref", "kirmizi", f"yanıt yok ({metin or kod})"))
     for sembol in ("BTCUSDT", "ETHUSDT"):
         sonuclar.append(binance_kontrol(sembol, simdi_sn * 1000))
+        sonuclar.append(kripto_referansi_kontrol(sembol, simdi_sn))
     kod, j, hata = json_getir("https://api.gold-api.com/price/BTC")
     sonuclar.append(gold_degerlendir("YEDEK", "gold-api BTC (yedek)", j, simdi_sn) if j is not None
                     else sonuc("YEDEK", "gold-api BTC (yedek)", "kirmizi", f"yanıt yok ({hata or kod})"))
@@ -687,15 +871,16 @@ def kontrol_et(tur, simdi_utc):
     sinir_saat = gist_siniri_saat(simdi_utc)
     sonuclar.append(gist_kontrol(simdi_sn, sinir_saat))
     # TEFAS: bugünkü YAT listesi (Cmt: Cuma); sabah koşusunda liste henüz yoksa önceki iş günü de kabul (yalnız bir ek istek)
-    gun = onceki_is_gunu(simdi_utc.date() + timedelta(days=1)) if simdi_utc.weekday() < 5 else onceki_is_gunu(simdi_utc.date())
-    kod, liste = tefas_liste(gun)
-    onceki = None
-    if kosu_dilimi(simdi_utc) == "sabah" and kod != 429 and (liste is None or len(liste) < 100):
-        time.sleep(2)   # TEFAS hız sınırına saygı
-        og = onceki_is_gunu(gun)
-        k2, l2 = tefas_liste(og)
-        onceki = (og.isoformat(), l2)
-    sonuclar.append(tefas_degerlendir("FON", f"TEFAS {gun.isoformat()} listesi", kod, liste, onceki))
+    # BIST tatilinde liste yayınlanmaz → son işlem günü (yılbaşı ertesi yanlış alarm vermesin).
+    bugun = simdi_utc.date().isoformat()
+    gun = bugun if bist_islem_gunu_mu(bugun) else (bist_onceki_islem_gunu(bugun) or onceki_is_gunu(simdi_utc.date()).isoformat())
+    og = bist_onceki_islem_gunu(gun) or onceki_is_gunu(datetime.strptime(gun, "%Y-%m-%d").date()).isoformat()
+    kod, liste = tefas_liste(datetime.strptime(gun, "%Y-%m-%d").date())
+    time.sleep(2)   # TEFAS hız sınırına saygı
+    k2, l2 = tefas_liste(datetime.strptime(og, "%Y-%m-%d").date())   # günlük değişimin referansı (31 Ara)
+    onceki = (og, l2) if kosu_dilimi(simdi_utc) == "sabah" and gun == bugun else None
+    sonuclar.append(tefas_degerlendir("FON", f"TEFAS {gun} listesi", kod, liste, onceki))
+    sonuclar.append(fon_degisim_degerlendir(og, k2, l2))
     return sonuclar
 
 
