@@ -64,7 +64,7 @@ BINANCE = ["https://api.binance.com", "https://data-api.binance.vision"]
 # ABD "günlük değişim gösterilebilir mi" (Orçun 24 Ara: "en ufak aksama … direkt abone kaybına yol açar").
 ABD_DEGISIM = [("AAPL", "AAPL"), ("VOO", "VOO (ETF)"), ("META", "META"), ("GOOG", "GOOG")]
 # Uygulamanın takvimi: FinansalOzgurluk services/marketPolicy.js US_EQUITY_HOLIDAYS ile BİREBİR (yıl yoksa "bilinmiyor").
-# Uygulamada ABD hissesi için ERKEN KAPANIŞ tablosu YOK (seans 09:30–16:00 ET sayılır) → burada da yok.
+# Erken kapanış ayrı tabloda (ABD_ERKEN); `abd_seans` 1.8.3/1.8.4 davranışını taklit ettiği için onu KULLANMAZ.
 ABD_TATIL = {
     2026: {"2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
            "2026-09-07", "2026-11-26", "2026-12-25"},
@@ -86,6 +86,18 @@ BIST_TATIL = {
     2027: {"2027-01-01", "2027-03-09", "2027-03-10", "2027-03-11", "2027-04-23", "2027-05-01", "2027-05-16",
            "2027-05-17", "2027-05-18", "2027-05-19", "2027-07-15", "2027-08-30", "2027-10-29"},
 }
+# Yarım günler ve CME tam kapanışları (1 Oca 2027: tatilde fiyat akmayınca nöbetçi boşuna kırmızı verdi). Günler uygulamanın
+# takvimiyle aynıdır (services/marketPolicy.js); değer, yerel eksende kapanış dakikası. TEFAS, BIST takvimine uyar.
+BIST_ERKEN = {"2026-03-19": 760, "2026-05-26": 760, "2026-10-28": 760, "2027-03-08": 760, "2027-10-28": 760}   # TR
+ABD_ERKEN = {"2026-11-27": 780, "2026-12-24": 780, "2027-11-26": 780}                                         # ET
+CME_TATIL = {2026: {"2026-01-01", "2026-04-03", "2026-12-25"}, 2027: {"2027-01-01", "2027-03-26", "2027-12-25"}}
+CME_ERKEN = {"2026-01-19": 870, "2026-02-16": 870, "2026-05-25": 870, "2026-06-19": 780, "2026-07-03": 780, "2026-09-07": 870,
+             "2026-11-26": 870, "2027-01-18": 870, "2027-02-15": 870, "2027-05-31": 870, "2027-06-18": 780, "2027-07-05": 780,
+             "2027-09-06": 870, "2027-11-25": 870, "2027-12-24": 780}                                          # ET
+# Dövizin uygulamada tatil takvimi YOK; burada yalnız dünya çapında kapalı iki gün tanınır (ay-gün).
+DOVIZ_TATIL = {"01-01", "12-25"}
+# Tatil, donmuş kaynağı örtmesin: tatilde bile son fiyat bundan eskiyse kırmızı (en uzun aradan, bayram + hafta sonundan, uzun).
+TATIL_EN_COK_SA = 7 * 24
 
 
 # ── Saf kurallar (ağsız, test edilir) ─────────────────────────────────────
@@ -103,8 +115,51 @@ def dk_yazi(sn):
     return f"{sn / 3600:.1f} sa"
 
 
+def piyasa_takvimi(sinif, simdi_sn):
+    """Takvime göre piyasa → (durum, neden). durum: 'acik' | 'tatil' | 'yarim' (yarım günün kapanışı geçti) | 'kapali' | 'bilinmiyor'.
+    'acik' yalnız fiyatın kesin akması gereken saatlerde döner: açılışın ilk 46 dakikası (15 dk kaynak gecikmesi + yaş eşiği)
+    'kapali' sayılır, orada karar Yahoo'nun kendi seans bilgisine kalır."""
+    ms = simdi_sn * 1000
+    if sinif in ("BIST", "ABD"):
+        d, tatil, erken, bas, bit = ((duvar(ms, 3), BIST_TATIL, BIST_ERKEN, 600, 1080) if sinif == "BIST"
+                                     else (et(ms), ABD_TATIL, ABD_ERKEN, 570, 960))
+        if d["hg"] in (0, 6):
+            return "kapali", "hafta sonu"
+        if d["yil"] not in tatil:
+            return "bilinmiyor", f"{d['yil']} takvimi yok"
+        if d["gun"] in tatil[d["yil"]]:
+            return "tatil", d["gun"]
+        son = erken.get(d["gun"], bit)
+        if d["dk"] >= son:
+            return ("yarim", d["gun"]) if son < bit else ("kapali", "seans bitti")
+        return ("acik", d["gun"]) if d["dk"] >= bas + 46 else ("kapali", "seans yeni ya da başlamadı")
+    if sinif not in ("DOVIZ", "ALTIN", "GUMUS", "EMTIA"):
+        return "bilinmiyor", "takvimsiz"
+    # Küresel piyasalar: işlem günü New York akşamı başlar (CME 18:00 ET, döviz 17:00 ET) ve ertesi günün adını taşır.
+    e, doviz = et(ms), sinif == "DOVIZ"
+    i = et(ms + (7 if doviz else 6) * 3600 * 1000)
+    if i["hg"] in (0, 6):
+        return "kapali", "hafta sonu"
+    if doviz:
+        return ("tatil", i["gun"]) if i["gun"][5:] in DOVIZ_TATIL else ("acik", i["gun"])
+    if i["yil"] not in CME_TATIL:
+        return "bilinmiyor", f"{i['yil']} takvimi yok"
+    if i["gun"] in CME_TATIL[i["yil"]]:
+        return "tatil", i["gun"]
+    if CME_ERKEN.get(e["gun"], 1440) <= e["dk"] < 1080:
+        return "yarim", e["gun"]
+    return ("kapali", "günlük ara") if 1020 <= e["dk"] < 1080 + 46 else ("acik", i["gun"])
+
+
+def beklenen_kapanis(sinif, simdi_sn):
+    """Tatil ya da yarım gün yüzünden piyasa kapalıysa açıklama metni, değilse None."""
+    durum, gun = piyasa_takvimi(sinif, simdi_sn)
+    return {"tatil": f"beklenen kapanış (tatil {gun})", "yarim": f"beklenen kapanış (yarım gün {gun})"}.get(durum)
+
+
 def yahoo_degerlendir(sinif, ad, meta, simdi_sn):
-    """Yahoo chart v8 `meta` (uygulama 1d/1d uçları): fiyat + yaş + değişim."""
+    """Yahoo chart v8 `meta` (uygulama 1d/1d uçları): fiyat + yaş + değişim. Tatil/yarım günde eski fiyat beklenen
+    kapanıştır; takvime göre piyasa açıksa Yahoo "kapalı" dese de eski fiyat kırmızıdır."""
     meta = meta if isinstance(meta, dict) else {}
     fiyat = meta.get("regularMarketPrice")
     if not isinstance(fiyat, (int, float)) or isinstance(fiyat, bool) or fiyat <= 0:
@@ -122,10 +177,16 @@ def yahoo_degerlendir(sinif, ad, meta, simdi_sn):
     if not isinstance(ts, (int, float)):
         return sonuc(sinif, ad, "kirmizi", "son işlem zamanı yok")
     yas = simdi_sn - ts
-    if acik and yas > ESIK_YAS_DK * 60:
-        return sonuc(sinif, ad, "kirmizi", f"seans açık, son fiyat {dk_yazi(yas)} önce")
+    beklenen = beklenen_kapanis(sinif, simdi_sn)
+    if beklenen and yas > TATIL_EN_COK_SA * 3600:
+        return sonuc(sinif, ad, "kirmizi", f"tatil ama son fiyat {yas / 86400:.0f} gün önce (kaynak tatilden önce durmuş)")
+    if not beklenen and yas > ESIK_YAS_DK * 60:
+        if acik:
+            return sonuc(sinif, ad, "kirmizi", f"seans açık, son fiyat {dk_yazi(yas)} önce")
+        if piyasa_takvimi(sinif, simdi_sn)[0] == "acik":
+            return sonuc(sinif, ad, "kirmizi", f"takvime göre piyasa açık (Yahoo kapalı diyor), son fiyat {dk_yazi(yas)} önce")
     d = "" if degisim is None else f", değişim %{degisim * 100:+.1f}"
-    return sonuc(sinif, ad, "ok", f"{fiyat:g} · {'seans açık' if acik else 'seans kapalı'}, yaş {dk_yazi(yas)}{d}")
+    return sonuc(sinif, ad, "ok", f"{fiyat:g} · {beklenen or ('seans açık' if acik else 'seans kapalı')}, yaş {dk_yazi(yas)}{d}")
 
 
 def binance_degerlendir(uc_sonuclari, simdi_ms):
@@ -161,6 +222,9 @@ def gold_degerlendir(sinif, ad, j, simdi_sn):
         return sonuc(sinif, ad, "ok", f"{fiyat:g} (zaman bilgisi yok)")
     yas = simdi_sn - t
     if yas > ESIK_YAS_DK * 60:
+        beklenen = beklenen_kapanis(sinif, simdi_sn)
+        if beklenen and yas <= TATIL_EN_COK_SA * 3600:
+            return sonuc(sinif, ad, "ok", f"{fiyat:g} · {beklenen}, yaş {dk_yazi(yas)}")
         return sonuc(sinif, ad, "kirmizi", f"fiyat {dk_yazi(yas)} eski")
     return sonuc(sinif, ad, "ok", f"{fiyat:g} · yaş {dk_yazi(yas)}")
 
@@ -331,6 +395,10 @@ def ozet_kur(sonuclar, simdi_utc, tur):
         satir = f"Canlı fiyat ✗ {tsi}: " + "; ".join(f"{s['ad']} {s['aciklama']}" for s in kirmizi[:4])
     else:
         satir = f"Canlı fiyat ✓ {tsi}"
+    tatil = [SINIF_AD[s] for s in ("BIST", "ABD", "DOVIZ", "ALTIN", "GUMUS", "EMTIA")
+             if tur == "hafta_ici" and beklenen_kapanis(s, simdi_utc.timestamp())]
+    if tatil:
+        satir += f" · beklenen kapanış: {', '.join(tatil)}"
     return {
         "zaman": simdi_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tur": tur,
@@ -342,6 +410,11 @@ def ozet_kur(sonuclar, simdi_utc, tur):
         "siniflar": sinif_ozeti(sonuclar),
         "kirmizilar": kirmizi,
         "belirsiz": atla,
+        "tatil": tatil,
+        # Kuleye OLAY: tatil kırmızıdan düşüldüğü için kalan her kırmızı gerçek aksamadır. Sonucu kuleye taşıyan görev
+        # bu alan doluysa satırın yanında olay da açar; yeşilde None.
+        "olay": {"baslik": f"Canlı fiyat aksaması {tsi}: " + ", ".join(dict.fromkeys(SINIF_AD.get(s["sinif"], s["sinif"]) for s in kirmizi)),
+                 "maddeler": [f"{s['ad']}: {s['aciklama']}" for s in kirmizi]} if kirmizi else None,
         "maddeler": sonuclar,
     }
 
@@ -349,7 +422,7 @@ def ozet_kur(sonuclar, simdi_utc, tur):
 def defter_ekle(eski, ozet, en_cok=8):
     """Koşu defteri (`saglik-sonuc/sonuclar.json`): son `en_cok` koşunun kısa kaydı, en yenisi sonda. Aynı koşu kimliği
     iki kez eklenmez (yeniden çalıştırma eskisinin yerini alır). Kule iki koşuyu (sabah + akşam) buradan gösterir."""
-    kayit = {k: ozet.get(k) for k in ("zaman", "kosu_no", "kosu_kimligi", "dilim", "tur", "durum", "kule_satiri", "siniflar")}
+    kayit = {k: ozet.get(k) for k in ("zaman", "kosu_no", "kosu_kimligi", "dilim", "tur", "durum", "kule_satiri", "siniflar", "tatil", "olay")}
     kayit["kirmizilar"] = [{"ad": x.get("ad"), "aciklama": x.get("aciklama")} for x in (ozet.get("kirmizilar") or [])[:6]]
     liste = [x for x in (eski if isinstance(eski, list) else []) if isinstance(x, dict)]
     kid = kayit.get("kosu_kimligi")
@@ -574,6 +647,10 @@ def gece_referansi_degerlendir(sinif, ad, bes_dk, saatlik, gunluk, gunluk1, simd
     bes, gun = dolu_barlar(bes_dk), dolu_barlar(gunluk)
     if bes and gun:
         return sonuc(sinif, ad, "ok", f"referans var (5 dk {len(bes)} bar, 1g {len(gun)} bar)")
+    # Tatilde o günün 5 dk barı yoktur; günlük seri yine dolu olmalı (boşsa kaynak arızasıdır, tatil onu açıklamaz).
+    kapanis = beklenen_kapanis(sinif, simdi_sn)
+    if gun and kapanis and piyasa_takvimi(sinif, simdi_sn)[0] == "tatil":
+        return sonuc(sinif, ad, "ok", f"{kapanis}; 5 dk serisi boş, günlük seri tamam ({len(gun)} bar)")
     gece, beklenen = tr_gece_sn(simdi_sn), onceki_hafta_ici(simdi_sn)
     if bes:
         yol = "5 dk"
@@ -634,7 +711,7 @@ def bist_degisim_degerlendir(ad, gunluk, gunluk1, simdi_sn):
     if beklenen is None or acik is None:
         return sonuc("BIST", ad, "atla", "takvim bilinmiyor; denetlenemedi")
     if not acik:
-        return sonuc("BIST", ad, "atla", "bugün BIST kapalı; son seans gösterilir")
+        return sonuc("BIST", ad, "ok", f"{beklenen_kapanis('BIST', simdi_sn) or 'hafta sonu'}; son seans gösterilir")
     gunler = [tr_gun(t) for t, _ in dolu_barlar(gunluk) if tr_gun(t) < bugun]
     if gunler and gunler[-1] == beklenen:
         return sonuc("BIST", ad, "ok", f"referans var (önceki kapanış {beklenen})")
@@ -852,9 +929,8 @@ def kontrol_et(tur, simdi_utc):
         for sinif, sembol, ad in GOLD_API:
             kod, j, hata = json_getir(f"https://api.gold-api.com/price/{sembol}")
             sonuclar.append(gold_degerlendir(sinif, ad, j, simdi_sn) if j is not None else sonuc(sinif, ad, "kirmizi", f"yanıt yok ({hata or kod})"))
-        # ALTINS1: BIST seansı hafta içi 10:00-18:00 TSİ
-        tsi = simdi_utc + timedelta(hours=3)
-        bist_acik = 10 <= tsi.hour < 18
+        # ALTINS1: BIST seansı 10:00-18:00 TSİ; tatilde ve yarım günün kapanışından sonra anlık fiyat beklenmez
+        bist_acik = 10 <= (simdi_utc + timedelta(hours=3)).hour < 18 and not beklenen_kapanis("BIST", simdi_sn)
         kod, j, hata = json_getir("https://www.isyatirim.com.tr/_layouts/15/Isyatirim.Website/Common/Data.aspx/OneEndeks?endeks=ALTINS1")
         sonuclar.append(isyatirim_degerlendir("BIST", "ALTINS1 (İş Yatırım)", j, bist_acik) if j is not None
                         else sonuc("BIST", "ALTINS1 (İş Yatırım)", "kirmizi", f"yanıt yok ({hata or kod})"))
