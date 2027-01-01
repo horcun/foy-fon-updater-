@@ -450,7 +450,9 @@ class GunlukDegisimReferansi(unittest.TestCase):
         self.assertEqual(d(bos30)["durum"], "kirmizi")
         self.assertEqual(d(bos30, _seri([(_sn(31, 7), 301.0)], {"chartPreviousClose": 300.0}))["durum"], "ok")
         self.assertEqual(d(None)["durum"], "kirmizi")
-        self.assertEqual(d(None, s=datetime(2027, 1, 1, 8, tzinfo=timezone.utc).timestamp())["durum"], "atla")
+        tatil = d(None, s=datetime(2027, 1, 1, 8, tzinfo=timezone.utc).timestamp())
+        self.assertEqual(tatil["durum"], "ok")
+        self.assertIn("beklenen kapanış (tatil 2027-01-01)", tatil["aciklama"])
         self.assertEqual(cf.bist_onceki_islem_gunu("2027-01-04"), "2026-12-31")   # yılbaşı Cuma
 
     def test_fon(self):
@@ -470,6 +472,95 @@ class GunlukDegisimReferansi(unittest.TestCase):
     def test_binance_zaman_damgasi_yok(self):
         import inspect
         self.assertNotIn("_=", inspect.getsource(cf.kripto_referansi_kontrol))
+
+
+# ── Tatil takvimi (1 Oca 2027: #85 ve #86 tatilde kırmızı verdi) ────────────────────────────────
+def _z(yil, ay, gun, saat, dk=0):
+    return datetime(yil, ay, gun, saat, dk, tzinfo=timezone.utc).timestamp()
+
+
+def _meta(simdi, yas_sa, acik=True):
+    return {"regularMarketPrice": 100.0, "chartPreviousClose": 99.0, "regularMarketTime": simdi - yas_sa * 3600,
+            "currentTradingPeriod": {"regular": {"start": simdi - 3600, "end": simdi + 3600 if acik else simdi - 60}}}
+
+
+class TatilTakvimi(unittest.TestCase):
+    def test_takvim(self):
+        t = lambda sinif, *z: cf.piyasa_takvimi(sinif, _z(*z))[0]
+        for s in ("BIST", "ABD", "DOVIZ", "ALTIN", "EMTIA"):
+            self.assertEqual(t(s, 2027, 1, 1, 14, 46), "tatil", s)
+            self.assertNotEqual(t(s, 2027, 1, 4, 8, 46), "tatil", s)
+        for s in ("BIST", "DOVIZ", "ALTIN", "GUMUS", "EMTIA"):      # gerçek sınav: 4 Oca sabah koşusu
+            self.assertEqual(t(s, 2027, 1, 4, 8, 46), "acik", s)
+        self.assertEqual(t("ABD", 2027, 1, 4, 8, 46), "kapali")      # 03:46 ET
+        self.assertEqual(t("ABD", 2027, 1, 4, 16), "acik")
+        self.assertEqual(t("BIST", 2027, 1, 4, 7, 30), "kapali")     # 10:30 TSİ: gecikme payı
+        # Yarım günler
+        self.assertEqual(t("BIST", 2027, 10, 28, 8, 46), "acik")
+        self.assertEqual(t("BIST", 2027, 10, 28, 14, 46), "yarim")
+        self.assertEqual(t("ABD", 2027, 11, 26, 17, 59), "acik")
+        self.assertEqual(t("ABD", 2027, 11, 26, 18), "yarim")
+        self.assertEqual(t("EMTIA", 2027, 1, 18, 14, 46), "acik")    # MLK: 14:30 ET'ye dek işlem var
+        self.assertEqual(t("EMTIA", 2027, 1, 18, 19, 30), "yarim")
+        self.assertEqual(t("EMTIA", 2027, 1, 19, 0), "acik")         # 19:00 ET: yeni işlem günü açıldı
+        # Piyasalar ayrı ayrı: biri kapalıyken öbürü açık
+        self.assertEqual(t("ABD", 2027, 1, 18, 16), "tatil")
+        self.assertEqual(t("DOVIZ", 2027, 1, 18, 16), "acik")
+        self.assertEqual(t("BIST", 2027, 4, 23, 8, 46), "tatil")
+        self.assertEqual(t("EMTIA", 2027, 4, 23, 8, 46), "acik")
+        # New York akşamı: 31 Ara 18:00 ET sonrası yılbaşı işlem günüdür; 1 Oca 17:00 ET sonrası hafta sonu
+        self.assertEqual(t("ALTIN", 2026, 12, 31, 22, 30), "kapali")
+        self.assertEqual(t("ALTIN", 2026, 12, 31, 23), "tatil")
+        self.assertEqual(t("DOVIZ", 2026, 12, 31, 21, 59), "acik")
+        self.assertEqual(t("DOVIZ", 2026, 12, 31, 22), "tatil")
+        self.assertEqual(t("DOVIZ", 2027, 1, 1, 22), "kapali")
+        self.assertEqual(t("ABD", 2028, 1, 4, 16), "bilinmiyor")
+        self.assertEqual(t("EMTIA", 2028, 1, 4, 16), "bilinmiyor")
+
+    def test_1_oca_kosusu_yesil(self):
+        """#86'nın yedi kırmızısı (08:47Z): USD/TRY 5,0 sa, EUR/TRY 4,6 sa eski; beş emtianın 5 dk serisi boş."""
+        s = _z(2027, 1, 1, 8, 47)
+        gunluk = _seri([(_z(2026, 12, 30, 5), 1.0), (_z(2026, 12, 31, 5), 1.0)])
+        sonuclar = [cf.yahoo_degerlendir("DOVIZ", "USD/TRY", _meta(s, 5.0), s), cf.yahoo_degerlendir("DOVIZ", "EUR/TRY", _meta(s, 4.6), s)]
+        sonuclar += [cf.gece_referansi_degerlendir(k, a, BOS, None, gunluk, None, s) for k, a in
+                     (("ALTIN", "Altın"), ("GUMUS", "Gümüş"), ("EMTIA", "Petrol"), ("EMTIA", "Bakır"), ("EMTIA", "Doğalgaz"))]
+        self.assertEqual({x["durum"] for x in sonuclar}, {"ok"})
+        self.assertTrue(all("beklenen kapanış (tatil 2027-01-01)" in x["aciklama"] for x in sonuclar))
+        ozet = cf.ozet_kur(sonuclar, datetime.fromtimestamp(s, timezone.utc), "hafta_ici")
+        self.assertEqual(ozet["durum"], "yesil")
+        self.assertIsNone(ozet["olay"])
+        self.assertEqual(ozet["kule_satiri"], "Canlı fiyat ✓ 11:47 · beklenen kapanış: BIST, ABD, Döviz, Altın, Gümüş, Emtia")
+
+    def test_4_oca_ayni_ariza_kirmizi_ve_olay(self):
+        s = _z(2027, 1, 4, 8, 47)
+        gunluk = _seri([(_z(2026, 12, 31, 5), 1.0)])
+        sonuclar = [cf.yahoo_degerlendir("DOVIZ", "USD/TRY", _meta(s, 5.0), s),
+                    cf.gece_referansi_degerlendir("EMTIA", "Petrol", BOS, None, gunluk, None, s), cf.sonuc("BIST", "THYAO", "ok", "x")]
+        ozet = cf.ozet_kur(sonuclar, datetime.fromtimestamp(s, timezone.utc), "hafta_ici")
+        self.assertEqual(ozet["durum"], "kirmizi")
+        self.assertEqual(ozet["olay"]["baslik"], "Canlı fiyat aksaması 11:47: Döviz, Emtia")
+        self.assertEqual(len(ozet["olay"]["maddeler"]), 2)
+        self.assertEqual(cf.defter_ekle([], ozet)[0]["olay"], ozet["olay"])
+        self.assertNotIn("beklenen kapanış", ozet["kule_satiri"])
+
+    def test_takvim_acikken_yahoo_kapali_dese_de_kirmizi(self):
+        s = _z(2027, 1, 4, 8, 47)
+        x = cf.yahoo_degerlendir("BIST", "THYAO", _meta(s, 89, acik=False), s)
+        self.assertEqual(x["durum"], "kirmizi")
+        self.assertIn("takvime göre piyasa açık", x["aciklama"])
+        self.assertEqual(cf.yahoo_degerlendir("ABD", "AAPL", _meta(s, 83, acik=False), s)["durum"], "ok")   # ABD henüz kapalı
+
+    def test_tatil_donmus_kaynagi_ve_bos_veriyi_ortmez(self):
+        s = _z(2027, 1, 1, 8, 47)
+        self.assertEqual(cf.yahoo_degerlendir("DOVIZ", "USD/TRY", _meta(s, 8 * 24), s)["durum"], "kirmizi")
+        self.assertEqual(cf.yahoo_degerlendir("DOVIZ", "USD/TRY", {}, s)["durum"], "kirmizi")
+        self.assertEqual(cf.gece_referansi_degerlendir("EMTIA", "Petrol", BOS, None, BOS, None, s)["durum"], "kirmizi")   # 1g de boş
+
+    def test_spot_altin(self):
+        s = _z(2027, 1, 1, 8, 47)
+        self.assertEqual(cf.gold_degerlendir("ALTIN", "XAU", {"price": 1, "updatedAt": s - 7200}, s)["durum"], "ok")
+        s = _z(2027, 1, 4, 8, 47)
+        self.assertEqual(cf.gold_degerlendir("ALTIN", "XAU", {"price": 1, "updatedAt": s - 7200}, s)["durum"], "kirmizi")
 
 
 if __name__ == "__main__":
