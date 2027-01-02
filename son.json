@@ -1,0 +1,87 @@
+{
+  "zaman": "2027-01-02T14:47:02Z",
+  "tur": "cumartesi",
+  "dilim": "aksam",
+  "durum": "kirmizi",
+  "kule_satiri": "Canlı fiyat ✗ 17:47: TEFAS 2026-12-31 listesi TEFAS yanıt vermedi; Fon günlük değişim günlük değişim gizli: 2026-12-30 listesi yok",
+  "kosu_no": "91",
+  "kosu_kimligi": "53312750426",
+  "siniflar": {
+    "Kripto": "✓",
+    "Yedek": "✓",
+    "Fon": "✗"
+  },
+  "kirmizilar": [
+    {
+      "sinif": "FON",
+      "ad": "TEFAS 2026-12-31 listesi",
+      "durum": "kirmizi",
+      "aciklama": "TEFAS yanıt vermedi"
+    },
+    {
+      "sinif": "FON",
+      "ad": "Fon günlük değişim",
+      "durum": "kirmizi",
+      "aciklama": "günlük değişim gizli: 2026-12-30 listesi yok"
+    }
+  ],
+  "belirsiz": [],
+  "tatil": [],
+  "olay": {
+    "baslik": "Canlı fiyat aksaması 17:47: Fon",
+    "maddeler": [
+      "TEFAS 2026-12-31 listesi: TEFAS yanıt vermedi",
+      "Fon günlük değişim: günlük değişim gizli: 2026-12-30 listesi yok"
+    ]
+  },
+  "maddeler": [
+    {
+      "sinif": "KRIPTO",
+      "ad": "BTCUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "KRIPTO",
+      "ad": "BTCUSDT günlük değişim",
+      "durum": "ok",
+      "aciklama": "referans var (00:00 mumu)"
+    },
+    {
+      "sinif": "KRIPTO",
+      "ad": "ETHUSDT (Binance)",
+      "durum": "ok",
+      "aciklama": "api.binance.com: HTTP 451; data-api.binance.vision tamam, son işlem 0 sn önce"
+    },
+    {
+      "sinif": "KRIPTO",
+      "ad": "ETHUSDT günlük değişim",
+      "durum": "ok",
+      "aciklama": "referans var (00:00 mumu)"
+    },
+    {
+      "sinif": "YEDEK",
+      "ad": "gold-api BTC (yedek)",
+      "durum": "ok",
+      "aciklama": "46765.6 · yaş 0 sn"
+    },
+    {
+      "sinif": "FON",
+      "ad": "Gist foy-fonlar.json",
+      "durum": "ok",
+      "aciklama": "1975 fon · Gist yaşı 23.0 sa"
+    },
+    {
+      "sinif": "FON",
+      "ad": "TEFAS 2026-12-31 listesi",
+      "durum": "kirmizi",
+      "aciklama": "TEFAS yanıt vermedi"
+    },
+    {
+      "sinif": "FON",
+      "ad": "Fon günlük değişim",
+      "durum": "kirmizi",
+      "aciklama": "günlük değişim gizli: 2026-12-30 listesi yok"
+    }
+  ]
+}

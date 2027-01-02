@@ -1,0 +1,296 @@
+[
+  {
+    "zaman": "2026-12-31T14:47:05Z",
+    "kosu_no": "84",
+    "kosu_kimligi": "52984550230",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 17:47: Altın vadeli (GC=F) seans açık, son fiyat 42 dk önce; Gümüş vadeli (SI=F) seans açık, son fiyat 42 dk önce; Petrol (CL=F) seans açık, son fiyat 42 dk önce; Altın vadeli günlük değişim 5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✗",
+      "Gümüş": "✗",
+      "Emtia": "✗",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": [
+      {
+        "ad": "Altın vadeli (GC=F)",
+        "aciklama": "seans açık, son fiyat 42 dk önce"
+      },
+      {
+        "ad": "Gümüş vadeli (SI=F)",
+        "aciklama": "seans açık, son fiyat 42 dk önce"
+      },
+      {
+        "ad": "Petrol (CL=F)",
+        "aciklama": "seans açık, son fiyat 42 dk önce"
+      },
+      {
+        "ad": "Altın vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Gümüş vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Petrol günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      }
+    ]
+  },
+  {
+    "zaman": "2027-01-01T05:30:09Z",
+    "kosu_no": "85",
+    "kosu_kimligi": "53094728335",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 08:30: USD/TRY seans açık, son fiyat 1.7 sa önce; EUR/TRY seans açık, son fiyat 79 dk önce; Altın vadeli günlük değişim 5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış); Gümüş vadeli günlük değişim 5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)",
+    "siniflar": {
+      "BIST": "?",
+      "ABD": "✓",
+      "Döviz": "✗",
+      "Altın": "✗",
+      "Gümüş": "✗",
+      "Emtia": "✗",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": [
+      {
+        "ad": "USD/TRY",
+        "aciklama": "seans açık, son fiyat 1.7 sa önce"
+      },
+      {
+        "ad": "EUR/TRY",
+        "aciklama": "seans açık, son fiyat 79 dk önce"
+      },
+      {
+        "ad": "Altın vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Gümüş vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Petrol günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Bakır günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      }
+    ]
+  },
+  {
+    "zaman": "2027-01-01T08:47:12Z",
+    "kosu_no": "86",
+    "kosu_kimligi": "53115092679",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:47: USD/TRY seans açık, son fiyat 5.0 sa önce; EUR/TRY seans açık, son fiyat 4.6 sa önce; Altın vadeli günlük değişim 5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış); Gümüş vadeli günlük değişim 5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)",
+    "siniflar": {
+      "BIST": "?",
+      "ABD": "✓",
+      "Döviz": "✗",
+      "Altın": "✗",
+      "Gümüş": "✗",
+      "Emtia": "✗",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "kirmizilar": [
+      {
+        "ad": "USD/TRY",
+        "aciklama": "seans açık, son fiyat 5.0 sa önce"
+      },
+      {
+        "ad": "EUR/TRY",
+        "aciklama": "seans açık, son fiyat 4.6 sa önce"
+      },
+      {
+        "ad": "Altın vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Gümüş vadeli günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Petrol günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      },
+      {
+        "ad": "Bakır günlük değişim",
+        "aciklama": "5 dk serisi boş · 1.8.4: günlük değişim GİZLİ · 1.8.5: görünür (günlük kapanış)"
+      }
+    ]
+  },
+  {
+    "zaman": "2027-01-01T11:45:03Z",
+    "kosu_no": "87",
+    "kosu_kimligi": "53133798652",
+    "dilim": "sabah",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 14:45 · beklenen kapanış: BIST, ABD, Döviz, Altın, Gümüş, Emtia",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "tatil": [
+      "BIST",
+      "ABD",
+      "Döviz",
+      "Altın",
+      "Gümüş",
+      "Emtia"
+    ],
+    "olay": null,
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2027-01-01T14:47:13Z",
+    "kosu_no": "88",
+    "kosu_kimligi": "53154000300",
+    "dilim": "aksam",
+    "tur": "hafta_ici",
+    "durum": "yesil",
+    "kule_satiri": "Canlı fiyat ✓ 17:47 · beklenen kapanış: BIST, ABD, Döviz, Altın, Gümüş, Emtia",
+    "siniflar": {
+      "BIST": "✓",
+      "ABD": "✓",
+      "Döviz": "✓",
+      "Altın": "✓",
+      "Gümüş": "✓",
+      "Emtia": "✓",
+      "Yedek": "✓",
+      "Kripto": "✓",
+      "Fon": "✓"
+    },
+    "tatil": [
+      "BIST",
+      "ABD",
+      "Döviz",
+      "Altın",
+      "Gümüş",
+      "Emtia"
+    ],
+    "olay": null,
+    "kirmizilar": []
+  },
+  {
+    "zaman": "2027-01-02T08:47:04Z",
+    "kosu_no": "89",
+    "kosu_kimligi": "53274183542",
+    "dilim": "sabah",
+    "tur": "cumartesi",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 11:47: TEFAS 2026-12-31 listesi TEFAS yanıt vermedi; Fon günlük değişim günlük değişim gizli: 2026-12-30 listesi yok",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✗"
+    },
+    "tatil": [],
+    "olay": {
+      "baslik": "Canlı fiyat aksaması 11:47: Fon",
+      "maddeler": [
+        "TEFAS 2026-12-31 listesi: TEFAS yanıt vermedi",
+        "Fon günlük değişim: günlük değişim gizli: 2026-12-30 listesi yok"
+      ]
+    },
+    "kirmizilar": [
+      {
+        "ad": "TEFAS 2026-12-31 listesi",
+        "aciklama": "TEFAS yanıt vermedi"
+      },
+      {
+        "ad": "Fon günlük değişim",
+        "aciklama": "günlük değişim gizli: 2026-12-30 listesi yok"
+      }
+    ]
+  },
+  {
+    "zaman": "2027-01-02T11:09:01Z",
+    "kosu_no": "90",
+    "kosu_kimligi": "53288900879",
+    "dilim": "sabah",
+    "tur": "cumartesi",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 14:09: TEFAS 2026-12-31 listesi TEFAS yanıt vermedi; Fon günlük değişim günlük değişim gizli: 2026-12-30 listesi yok",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✗"
+    },
+    "tatil": [],
+    "olay": {
+      "baslik": "Canlı fiyat aksaması 14:09: Fon",
+      "maddeler": [
+        "TEFAS 2026-12-31 listesi: TEFAS yanıt vermedi",
+        "Fon günlük değişim: günlük değişim gizli: 2026-12-30 listesi yok"
+      ]
+    },
+    "kirmizilar": [
+      {
+        "ad": "TEFAS 2026-12-31 listesi",
+        "aciklama": "TEFAS yanıt vermedi"
+      },
+      {
+        "ad": "Fon günlük değişim",
+        "aciklama": "günlük değişim gizli: 2026-12-30 listesi yok"
+      }
+    ]
+  },
+  {
+    "zaman": "2027-01-02T14:47:02Z",
+    "kosu_no": "91",
+    "kosu_kimligi": "53312750426",
+    "dilim": "aksam",
+    "tur": "cumartesi",
+    "durum": "kirmizi",
+    "kule_satiri": "Canlı fiyat ✗ 17:47: TEFAS 2026-12-31 listesi TEFAS yanıt vermedi; Fon günlük değişim günlük değişim gizli: 2026-12-30 listesi yok",
+    "siniflar": {
+      "Kripto": "✓",
+      "Yedek": "✓",
+      "Fon": "✗"
+    },
+    "tatil": [],
+    "olay": {
+      "baslik": "Canlı fiyat aksaması 17:47: Fon",
+      "maddeler": [
+        "TEFAS 2026-12-31 listesi: TEFAS yanıt vermedi",
+        "Fon günlük değişim: günlük değişim gizli: 2026-12-30 listesi yok"
+      ]
+    },
+    "kirmizilar": [
+      {
+        "ad": "TEFAS 2026-12-31 listesi",
+        "aciklama": "TEFAS yanıt vermedi"
+      },
+      {
+        "ad": "Fon günlük değişim",
+        "aciklama": "günlük değişim gizli: 2026-12-30 listesi yok"
+      }
+    ]
+  }
+]
